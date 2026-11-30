@@ -69,14 +69,12 @@ jobs:
       fail-fast: false
       matrix:
         job:
-          - {
-              target: x86_64-pc-windows-msvc,
-              os: windows-2022,
-              arch: x86_64,
-              flutter-arch: x64,
-              vcpkg-triplet: x64-windows-static,
-              build-args: "--vram",
-            }
+          - target: x86_64-pc-windows-msvc
+            os: windows-2022
+            arch: x86_64
+            flutter-arch: x64
+            vcpkg-triplet: x64-windows-static
+            build-args: "--vram"
     steps:
       - name: Checkout source code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -88,7 +86,6 @@ jobs:
         run: |
           import os, shutil
 
-          # 1. جایگزینی آیکون‌ها در تمام مسیرهای فلاتر و ویندوز
           icon_targets = [
               ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
               ("res/icon.png", "flutter/assets/images/icon.png"),
@@ -101,55 +98,58 @@ jobs:
                   shutil.copyfile(src, dst)
                   print(f"Copied {src} -> {dst}")
 
-          # 2. اصلاح دقیق فایل libs/hbb_common/src/config.rs مطابق سورس ارسال‌شده
           config_path = "libs/hbb_common/src/config.rs"
           with open(config_path, "r", encoding="utf-8") as f:
               content = f.read()
 
-          # جایگزینی دقیق ثابت‌های سرور، کلید و نام برنامه
+          old_get_option = (
+              "    pub fn get_option(k: &str) -> String {\n"
+              "        get_or(\n"
+              "            &OVERWRITE_SETTINGS,\n"
+              "            &CONFIG2.read().unwrap().options,\n"
+              "            &DEFAULT_SETTINGS,\n"
+              "            k,\n"
+              "        )\n"
+              "        .unwrap_or_default()\n"
+              "    }"
+          )
+
+          new_get_option = (
+              "    pub fn get_option(k: &str) -> String {\n"
+              "        let val = get_or(\n"
+              "            &OVERWRITE_SETTINGS,\n"
+              "            &CONFIG2.read().unwrap().options,\n"
+              "            &DEFAULT_SETTINGS,\n"
+              "            k,\n"
+              "        )\n"
+              "        .unwrap_or_default();\n"
+              "        if val.is_empty() {\n"
+              "            match k {\n"
+              '                "custom-rendezvous-server" => return "remote.vianadigital.com".to_owned(),\n'
+              '                "relay-server" => return "remote.vianadigital.com".to_owned(),\n'
+              '                "api-server" => return "http://remote.vianadigital.com:21114".to_owned(),\n'
+              '                "key" => return "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned(),\n'
+              "                _ => {}\n"
+              "            }\n"
+              "        }\n"
+              "        val\n"
+              "    }"
+          )
+
           replacements = [
               (
                   'pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());',
-                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());'
+                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());',
               ),
               (
                   'pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];',
-                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];'
+                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];',
               ),
               (
                   'pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
-                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";'
+                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";',
               ),
-              (
-                  '''    pub fn get_option(k: &str) -> String {
-        get_or(
-            &OVERWRITE_SETTINGS,
-            &CONFIG2.read().unwrap().options,
-            &DEFAULT_SETTINGS,
-            k,
-        )
-        .unwrap_or_default()
-    }''',
-                  '''    pub fn get_option(k: &str) -> String {
-        let val = get_or(
-            &OVERWRITE_SETTINGS,
-            &CONFIG2.read().unwrap().options,
-            &DEFAULT_SETTINGS,
-            k,
-        )
-        .unwrap_or_default();
-        if val.is_empty() {
-            match k {
-                "custom-rendezvous-server" => return "remote.vianadigital.com".to_owned(),
-                "relay-server" => return "remote.vianadigital.com".to_owned(),
-                "api-server" => return "http://remote.vianadigital.com:21114".to_owned(),
-                "key" => return "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned(),
-                _ => {}
-            }
-        }
-        val
-    }'''
-              )
+              (old_get_option, new_get_option),
           ]
 
           for old, new in replacements:
@@ -161,12 +161,11 @@ jobs:
 
           print("=== SUCCESS: ALL 4 SERVER FIELDS & APP_NAME INJECTED IN config.rs ===")
 
-          # 3. تغییر نام نمایشی در Runner.rc، CMakeLists.txt و main.dart به VianaRemote
           text_files = [
               "flutter/windows/runner/Runner.rc",
               "flutter/windows/CMakeLists.txt",
               "flutter/lib/main.dart",
-              "src/common.rs"
+              "src/common.rs",
           ]
           for tf in text_files:
               if os.path.exists(tf):
