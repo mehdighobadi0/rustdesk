@@ -36,10 +36,10 @@ env:
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "-2"
-  RENDEZVOUS_SERVER: "${{ secrets.RENDEZVOUS_SERVER }}"
-  RS_PUB_KEY: "${{ secrets.RS_PUB_KEY }}"
-  API_SERVER: "${{ secrets.API_SERVER }}"
-  APP_NAME: "${{ secrets.APP_NAME }}"
+  RENDEZVOUS_SERVER: "remote.vianadigital.com"
+  RS_PUB_KEY: "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs="
+  API_SERVER: "http://remote.vianadigital.com:21114"
+  APP_NAME: "VianaRemote"
 
 jobs:
   generate-bridge:
@@ -82,6 +82,67 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           submodules: recursive
+
+      - name: Apply VianaRemote Branding & Server Configs
+        shell: python
+        run: |
+          import os, shutil, re
+
+          # 1. کپی آیکون‌ها و لوگوهای ویانا به تمام مسیرهای فلاتر و ویندوز
+          icon_targets = [
+              ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
+              ("res/icon.png", "flutter/assets/images/icon.png"),
+              ("res/logo.png", "flutter/assets/images/logo.png"),
+              ("res/logo.png", "flutter/assets/images/logo_light.png"),
+              ("res/logo.png", "flutter/assets/images/logo_dark.png"),
+          ]
+          for src, dst in icon_targets:
+              if os.path.exists(src) and os.path.exists(os.path.dirname(dst)):
+                  shutil.copyfile(src, dst)
+                  print(f"Copied {src} -> {dst}")
+
+          # 2. تزریق مستقیم آدرس سرور، کلید عمومی و API در فایل config.rs
+          config_path = "libs/hbb_common/src/config.rs"
+          if os.path.exists(config_path):
+              with open(config_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+
+              content = re.sub(
+                  r'pub static ref RENDEZVOUS_SERVERS:.*?;',
+                  'pub static ref RENDEZVOUS_SERVERS: Vec<String> = vec!["remote.vianadigital.com".to_owned()];',
+                  content,
+                  flags=re.DOTALL
+              )
+              content = re.sub(
+                  r'pub const RS_PUB_KEY: &str = ".*?";',
+                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";',
+                  content
+              )
+              content = re.sub(
+                  r'pub const API_SERVER: &str = ".*?";',
+                  'pub const API_SERVER: &str = "http://remote.vianadigital.com:21114";',
+                  content
+              )
+              with open(config_path, "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Updated libs/hbb_common/src/config.rs successfully.")
+
+          # 3. تغییر نام نمایشی برنامه در Runner.rc، CMakeLists.txt و main.dart به VianaRemote
+          text_files = [
+              "flutter/windows/runner/Runner.rc",
+              "flutter/windows/CMakeLists.txt",
+              "flutter/lib/main.dart",
+              "src/common.rs"
+          ]
+          for tf in text_files:
+              if os.path.exists(tf):
+                  with open(tf, "r", encoding="utf-8", errors="ignore") as f:
+                      txt = f.read()
+                  txt = txt.replace('"RustDesk"', '"VianaRemote"')
+                  txt = txt.replace("'RustDesk'", "'VianaRemote'")
+                  with open(tf, "w", encoding="utf-8") as f:
+                      f.write(txt)
+                  print(f"Branded {tf}")
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
@@ -196,11 +257,11 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/${{ env.APP_NAME || 'VianaRemote' }}-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/VianaRemote-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
 
       - name: Upload Windows Flutter EXE
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ${{ env.APP_NAME || 'VianaRemote' }}-windows-x64
+          name: VianaRemote-windows-x64
           path: ./SignOutput/*.exe
           if-no-files-found: error
