@@ -83,12 +83,12 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply VianaRemote Branding & Server Configs
+      - name: Inject VianaRemote Server, Relay, API, Key & Branding
         shell: python
         run: |
-          import os, shutil, re
+          import os, shutil
 
-          # 1. کپی آیکون‌ها و لوگوهای ویانا به تمام مسیرهای فلاتر و ویندوز
+          # 1. جایگزینی آیکون‌ها در تمام مسیرهای فلاتر و ویندوز
           icon_targets = [
               ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
               ("res/icon.png", "flutter/assets/images/icon.png"),
@@ -101,33 +101,67 @@ jobs:
                   shutil.copyfile(src, dst)
                   print(f"Copied {src} -> {dst}")
 
-          # 2. تزریق مستقیم آدرس سرور، کلید عمومی و API در فایل config.rs
+          # 2. اصلاح دقیق فایل libs/hbb_common/src/config.rs مطابق سورس ارسال‌شده
           config_path = "libs/hbb_common/src/config.rs"
-          if os.path.exists(config_path):
-              with open(config_path, "r", encoding="utf-8") as f:
-                  content = f.read()
+          with open(config_path, "r", encoding="utf-8") as f:
+              content = f.read()
 
-              content = re.sub(
-                  r'pub static ref RENDEZVOUS_SERVERS:.*?;',
-                  'pub static ref RENDEZVOUS_SERVERS: Vec<String> = vec!["remote.vianadigital.com".to_owned()];',
-                  content,
-                  flags=re.DOTALL
+          # جایگزینی دقیق ثابت‌های سرور، کلید و نام برنامه
+          replacements = [
+              (
+                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());',
+                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());'
+              ),
+              (
+                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];',
+                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];'
+              ),
+              (
+                  'pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
+                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";'
+              ),
+              (
+                  '''    pub fn get_option(k: &str) -> String {
+        get_or(
+            &OVERWRITE_SETTINGS,
+            &CONFIG2.read().unwrap().options,
+            &DEFAULT_SETTINGS,
+            k,
+        )
+        .unwrap_or_default()
+    }''',
+                  '''    pub fn get_option(k: &str) -> String {
+        let val = get_or(
+            &OVERWRITE_SETTINGS,
+            &CONFIG2.read().unwrap().options,
+            &DEFAULT_SETTINGS,
+            k,
+        )
+        .unwrap_or_default();
+        if val.is_empty() {
+            match k {
+                "custom-rendezvous-server" => return "remote.vianadigital.com".to_owned(),
+                "relay-server" => return "remote.vianadigital.com".to_owned(),
+                "api-server" => return "http://remote.vianadigital.com:21114".to_owned(),
+                "key" => return "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned(),
+                _ => {}
+            }
+        }
+        val
+    }'''
               )
-              content = re.sub(
-                  r'pub const RS_PUB_KEY: &str = ".*?";',
-                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";',
-                  content
-              )
-              content = re.sub(
-                  r'pub const API_SERVER: &str = ".*?";',
-                  'pub const API_SERVER: &str = "http://remote.vianadigital.com:21114";',
-                  content
-              )
-              with open(config_path, "w", encoding="utf-8") as f:
-                  f.write(content)
-              print("Updated libs/hbb_common/src/config.rs successfully.")
+          ]
 
-          # 3. تغییر نام نمایشی برنامه در Runner.rc، CMakeLists.txt و main.dart به VianaRemote
+          for old, new in replacements:
+              assert old in content, f"ERROR: Target block not found in config.rs:\n{old}"
+              content = content.replace(old, new, 1)
+
+          with open(config_path, "w", encoding="utf-8") as f:
+              f.write(content)
+
+          print("=== SUCCESS: ALL 4 SERVER FIELDS & APP_NAME INJECTED IN config.rs ===")
+
+          # 3. تغییر نام نمایشی در Runner.rc، CMakeLists.txt و main.dart به VianaRemote
           text_files = [
               "flutter/windows/runner/Runner.rc",
               "flutter/windows/CMakeLists.txt",
@@ -138,11 +172,9 @@ jobs:
               if os.path.exists(tf):
                   with open(tf, "r", encoding="utf-8", errors="ignore") as f:
                       txt = f.read()
-                  txt = txt.replace('"RustDesk"', '"VianaRemote"')
-                  txt = txt.replace("'RustDesk'", "'VianaRemote'")
+                  txt = txt.replace('"RustDesk"', '"VianaRemote"').replace("'RustDesk'", "'VianaRemote'")
                   with open(tf, "w", encoding="utf-8") as f:
                       f.write(txt)
-                  print(f"Branded {tf}")
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
