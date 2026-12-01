@@ -1,422 +1,164 @@
-name: Build the flutter version of the RustDesk
+import os
+import shutil
 
-on:
-  workflow_dispatch:
-    inputs:
-      upload-artifact:
-        type: boolean
-        default: true
-      upload-tag:
-        type: string
-        default: "nightly"
-      publish-update-metadata:
-        type: boolean
-        default: false
+# 1. کپی بنر لوگو مستقیماً به flutter/assets/viana_banner.png (مطابق pubspec.yaml)
+assert os.path.exists("res/viana_banner.png"), "Missing res/viana_banner.png"
+shutil.copyfile("res/viana_banner.png", "flutter/assets/viana_banner.png")
 
-env:
-  SCITER_RUST_VERSION: "1.75"
-  RUST_VERSION: "1.75"
-  LLVM_VERSION: "15.0.6"
-  FLUTTER_VERSION: "3.24.5"
-  TAG_NAME: "${{ inputs.upload-tag || 'nightly' }}"
-  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
-  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
-  VERSION: "1.5.3"
-  UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
-  PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
-  SIGN_BASE_URL: "-2"
+icon_targets = [
+    ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
+    ("res/icon.png", "flutter/assets/icon.png"),
+    ("res/logo.png", "flutter/assets/logo.png"),
+    ("res/logo.png", "flutter/assets/logo_light.png"),
+    ("res/logo.png", "flutter/assets/logo_dark.png"),
+]
+for src, dst in icon_targets:
+    if os.path.exists(src):
+        shutil.copyfile(src, dst)
 
-jobs:
-  generate-bridge:
-    uses: ./.github/workflows/bridge.yml
-    with:
-      use-cache: false
+# 2. حفظ دقیق تنظیمات شبکه سالم در config.rs
+config_path = "libs/hbb_common/src/config.rs"
+with open(config_path, "r", encoding="utf-8") as f:
+    content = f.read()
 
-  build-RustDeskTempTopMostWindow:
-    uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
-    strategy:
-      fail-fast: false
-      matrix:
-        job:
-          - { target: windows-2022, platform: x64 }
-    with:
-      upload-artifact: true
-      target: ${{ matrix.job.target }}
-      configuration: Release
-      platform: ${{ matrix.job.platform }}
-      target_version: Windows10
+old_defaults = "pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();"
+new_defaults = (
+    'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([\n'
+    '        ("custom-rendezvous-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
+    '        ("relay-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
+    '        ("api-server".to_owned(), "http://remote.vianadigital.com:21114".to_owned()),\n'
+    '        ("key".to_owned(), "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned()),\n'
+    '    ]));'
+)
 
-  build-for-windows-flutter:
-    name: ${{ matrix.job.target }}
-    needs: [build-RustDeskTempTopMostWindow, generate-bridge]
-    runs-on: ${{ matrix.job.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        job:
-          - target: x86_64-pc-windows-msvc
-            os: windows-2022
-            arch: x86_64
-            flutter-arch: x64
-            vcpkg-triplet: x64-windows-static
-            build-args: "--vram"
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          submodules: recursive
+replacements = [
+    ('pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());', 'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());'),
+    ('pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];', 'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];'),
+    ('pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";', 'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";' ),
+    (old_defaults, new_defaults),
+]
+for old, new in replacements:
+    assert old in content, f"Missing target in config.rs: {old}"
+    content = content.replace(old, new, 1)
 
-      - name: Inject VianaRemote Configs & Exact Plan B UI
-        shell: python
-        run: |
-          import os, shutil
+with open(config_path, "w", encoding="utf-8") as f:
+    f.write(content)
 
-          # 1. کپی بنر لوگو مستقیماً به flutter/assets/viana_banner.png (مطابق pubspec.yaml)
-          assert os.path.exists("res/viana_banner.png"), "Missing res/viana_banner.png"
-          shutil.copyfile("res/viana_banner.png", "flutter/assets/viana_banner.png")
+# 3. پچ tabbar_widget.dart (نوار آبی + لوگوی پروانه‌ای ویانا گوشه بالا سمت چپ)
+tabbar_path = "flutter/lib/desktop/widgets/tabbar_widget.dart"
+with open(tabbar_path, "r", encoding="utf-8") as f:
+    ttxt = f.read()
 
-          icon_targets = [
-              ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
-              ("res/icon.png", "flutter/assets/icon.png"),
-              ("res/logo.png", "flutter/assets/logo.png"),
-              ("res/logo.png", "flutter/assets/logo_light.png"),
-              ("res/logo.png", "flutter/assets/logo_dark.png"),
-          ]
-          for src, dst in icon_targets:
-              if os.path.exists(src):
-                  shutil.copyfile(src, dst)
-
-          # 2. حفظ دقیق تنظیمات شبکه سالم در config.rs
-          config_path = "libs/hbb_common/src/config.rs"
-          with open(config_path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          old_defaults = "pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();"
-          new_defaults = (
-              'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([\n'
-              '        ("custom-rendezvous-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
-              '        ("relay-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
-              '        ("api-server".to_owned(), "http://remote.vianadigital.com:21114".to_owned()),\n'
-              '        ("key".to_owned(), "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned()),\n'
-              '    ]));'
-          )
-
-          replacements = [
-              ('pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());', 'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());'),
-              ('pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];', 'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];'),
-              ('pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";', 'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";' ),
-              (old_defaults, new_defaults),
-          ]
-          for old, new in replacements:
-              assert old in content, f"Missing target in config.rs: {old}"
-              content = content.replace(old, new, 1)
-
-          with open(config_path, "w", encoding="utf-8") as f:
-              f.write(content)
-
-          # 3. پچ tabbar_widget.dart (نوار آبی + لوگوی پروانه‌ای ویانا گوشه بالا سمت چپ)
-          tabbar_path = "flutter/lib/desktop/widgets/tabbar_widget.dart"
-          with open(tabbar_path, "r", encoding="utf-8") as f:
-              ttxt = f.read()
-
-          old_bar = "  Widget _buildBar() {\n    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n    return Row("
-          new_bar = "  Widget _buildBar() {\n    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n    return Container(\n      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0A4D7A) : const Color(0xFF006BB6),\n      child: Row("
-          assert old_bar in ttxt, "Missing _buildBar"
-          ttxt = ttxt.replace(old_bar, new_bar, 1)
-
-          old_bar_end = "        ).paddingOnly(left: 10)\n      ],\n    );\n  }"
-          new_bar_end = "        ).paddingOnly(left: 10)\n      ],\n    ),\n    );\n  }"
-          assert old_bar_end in ttxt, "Missing _buildBar end"
-          ttxt = ttxt.replace(old_bar_end, new_bar_end, 1)
-
-          old_logo = '                        Offstage(\n                          offstage: !showLogo,\n                          child: loadIcon(16),\n                        ),'
-          new_logo = "                        Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)), child: Image.asset('assets/viana_banner.png', height: 20, fit: BoxFit.contain)),\n                        const Text('VianaRemote', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)).marginOnly(left: 8),"
-          assert old_logo in ttxt, "Missing logo block"
-          ttxt = ttxt.replace(old_logo, new_logo, 1)
-
-          old_light_tab = "      selectedTextColor: Colors.black,\n      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),\n      selectedIconColor: Color.fromARGB(255, 26, 26, 26),\n      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),\n      dividerColor: Color.fromARGB(255, 238, 238, 238),\n      hoverColor: Colors.white54,\n      closeHoverColor: Colors.white,\n      selectedTabBackgroundColor: Colors.white54);"
-          new_light_tab = "      selectedTextColor: Color(0xFF093D6B),\n      unSelectedTextColor: Colors.white,\n      selectedIconColor: Color(0xFF093D6B),\n      unSelectedIconColor: Colors.white,\n      dividerColor: Colors.white24,\n      hoverColor: Colors.white24,\n      closeHoverColor: Colors.white,\n      selectedTabBackgroundColor: Color(0xFFF8FAFC));"
-          assert old_light_tab in ttxt, "Missing light tab colors"
-          ttxt = ttxt.replace(old_light_tab, new_light_tab, 1)
-
-          old_dark_tab = "      selectedTextColor: Colors.white,\n      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),\n      selectedIconColor: Color.fromARGB(255, 192, 192, 192),\n      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),\n      dividerColor: Color.fromARGB(255, 64, 64, 64),\n      hoverColor: Colors.black26,\n      closeHoverColor: Colors.black,\n      selectedTabBackgroundColor: Colors.black26);"
-          new_dark_tab = "      selectedTextColor: Colors.white,\n      unSelectedTextColor: Colors.white70,\n      selectedIconColor: Colors.white,\n      unSelectedIconColor: Colors.white,\n      dividerColor: Colors.white24,\n      hoverColor: Colors.white12,\n      closeHoverColor: Colors.black,\n      selectedTabBackgroundColor: Color(0xFF0A1B2E));"
-          assert old_dark_tab in ttxt, "Missing dark tab colors"
-          ttxt = ttxt.replace(old_dark_tab, new_dark_tab, 1)
-
-          with open(tabbar_path, "w", encoding="utf-8") as f:
-              f.write(ttxt)
-
-          # 4. پچ peer_tab_page.dart (آبی کردن آیکون‌های زیر خط جداکننده تا سفید و محو نشوند)
-          peer_tab_path = "flutter/lib/common/widgets/peer_tab_page.dart"
-          with open(peer_tab_path, "r", encoding="utf-8") as f:
-              ptxt = f.read()
-
-          old_peer_color = "          final color = selected\n              ? MyTheme.tabbar(context).selectedTextColor\n              : MyTheme.tabbar(context).unSelectedTextColor\n            ?..withOpacity(0.5);"
-          new_peer_color = "          final isDark = Theme.of(context).brightness == Brightness.dark;\n          final color = selected\n              ? (isDark ? const Color(0xFFF7A800) : const Color(0xFF006BB6))\n              : (isDark ? Colors.white60 : const Color(0xFF006BB6).withOpacity(0.55));"
-          assert old_peer_color in ptxt, "Missing peer tab icon color"
-          ptxt = ptxt.replace(old_peer_color, new_peer_color, 1)
-
-          with open(peer_tab_path, "w", encoding="utf-8") as f:
-              f.write(ptxt)
-
-          # 5. پچ desktop_home_page.dart (سفید کردن لیبل‌های ID و Password در سایدبار آبی تیره)
-          home_path = "flutter/lib/desktop/pages/desktop_home_page.dart"
-          with open(home_path, "r", encoding="utf-8") as f:
-              htxt = f.read()
-
-          old_bg = "        width: isIncomingOnly ? 280.0 : 200.0,\n        color: Theme.of(context).colorScheme.background,"
-          new_bg = "        width: isIncomingOnly ? 280.0 : 220.0,\n        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF072844) : const Color(0xFF093D6B),"
-          assert old_bg in htxt, "Missing left pane bg"
-          htxt = htxt.replace(old_bg, new_bg, 1)
-
-          old_id_label = '                        Text(\n                          translate("ID"),\n                          style: TextStyle(\n                              fontSize: 14,\n                              color: Theme.of(context)\n                                  .textTheme\n                                  .titleLarge\n                                  ?.color\n                                  ?.withOpacity(0.5)),\n                        ).marginOnly(top: 5),'
-          new_id_label = '                        Text(\n                          translate("ID"),\n                          style: const TextStyle(\n                              fontSize: 13,\n                              color: Colors.white70),\n                        ).marginOnly(top: 5),'
-          assert old_id_label in htxt, "Missing ID label"
-          htxt = htxt.replace(old_id_label, new_id_label, 1)
-
-          old_id_tf = "                      child: TextFormField(\n                        controller: model.serverId,\n                        readOnly: true,\n                        decoration: InputDecoration(\n                          border: InputBorder.none,\n                          contentPadding: EdgeInsets.only(top: 10, bottom: 10),\n                        ),\n                        style: TextStyle(\n                          fontSize: 22,\n                        ),\n                      )"
-          new_id_tf = "                      child: TextFormField(\n                        controller: model.serverId,\n                        readOnly: true,\n                        decoration: const InputDecoration(\n                          filled: false,\n                          border: InputBorder.none,\n                          enabledBorder: InputBorder.none,\n                          focusedBorder: InputBorder.none,\n                          contentPadding: EdgeInsets.only(top: 8, bottom: 8),\n                        ),\n                        style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFFF7A800)),\n                      )"
-          assert old_id_tf in htxt, "Missing ID field"
-          htxt = htxt.replace(old_id_tf, new_id_tf, 1)
-
-          old_pw_label = '                  AutoSizeText(\n                    translate("One-time Password"),\n                    style: TextStyle(\n                        fontSize: 14, color: textColor?.withOpacity(0.5)),\n                    maxLines: 1,\n                  ),'
-          new_pw_label = '                  AutoSizeText(\n                    translate("One-time Password"),\n                    style: const TextStyle(\n                        fontSize: 13, color: Colors.white70),\n                    maxLines: 1,\n                  ),'
-          assert old_pw_label in htxt, "Missing Password label"
-          htxt = htxt.replace(old_pw_label, new_pw_label, 1)
-
-          old_pw_tf = "                          child: TextFormField(\n                            controller: model.serverPasswd,\n                            readOnly: true,\n                            decoration: InputDecoration(\n                              border: InputBorder.none,\n                              contentPadding:\n                                  EdgeInsets.only(top: 14, bottom: 10),\n                            ),\n                            style: TextStyle(fontSize: 15),\n                          )"
-          new_pw_tf = "                          child: TextFormField(\n                            controller: model.serverPasswd,\n                            readOnly: true,\n                            decoration: const InputDecoration(\n                              filled: false,\n                              border: InputBorder.none,\n                              enabledBorder: InputBorder.none,\n                              focusedBorder: InputBorder.none,\n                              contentPadding: EdgeInsets.only(top: 12, bottom: 8),\n                            ),\n                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),\n                          )"
-          assert old_pw_tf in htxt, "Missing Password field"
-          htxt = htxt.replace(old_pw_tf, new_pw_tf, 1)
-
-          old_tip = '                    translate("Your Desktop"),\n                    style: Theme.of(context).textTheme.titleLarge,\n                  ),\n                ),\n            ],\n          ),\n          SizedBox(\n            height: 10.0,\n          ),\n          if (!isOutgoingOnly)\n            Text(\n              translate("desk_tip"),\n              overflow: TextOverflow.clip,\n              style: Theme.of(context).textTheme.bodySmall,'
-          new_tip = '                    translate("Your Desktop"),\n                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.white),\n                  ),\n                ),\n            ],\n          ),\n          const SizedBox(\n            height: 10.0,\n          ),\n          if (!isOutgoingOnly)\n            Text(\n              translate("desk_tip"),\n              overflow: TextOverflow.clip,\n              style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.25),'
-          assert old_tip in htxt, "Missing Your Desktop tip"
-          htxt = htxt.replace(old_tip, new_tip, 1)
-
-          with open(home_path, "w", encoding="utf-8") as f:
-              f.write(htxt)
-
-          # 6. پچ connection_page.dart (چینش تمام‌عرض کادر Enter remote ID و قرار گرفتن دکمه طلایی Connect کنار آن مطابق طرح B)
-          conn_path = "flutter/lib/desktop/pages/connection_page.dart"
-          with open(conn_path, "r", encoding="utf-8") as f:
-              ctxt = f.read()
-
-          old_conn_box = "    var w = Container(\n      width: 320 + 20 * 2,\n      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),"
-          new_conn_box = "    var w = Container(\n      width: double.infinity,\n      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),"
-          assert old_conn_box in ctxt, "Missing conn box width"
-          ctxt = ctxt.replace(old_conn_box, new_conn_box, 1)
-
-          old_conn_end = """                )),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 13.0),
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                SizedBox(
-                  height: 28.0,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
-                ),
-                const SizedBox(width: 8),"""
-
-          new_conn_end = """                )),
-                const SizedBox(width: 10),
-                SizedBox(
-                  height: 44.0,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF7A800),
-                      foregroundColor: const Color(0xFF111827),
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
-                ),
-                const SizedBox(width: 6),"""
-
-          assert old_conn_end in ctxt, "Missing Connect button layout"
-          ctxt = ctxt.replace(old_conn_end, new_conn_end, 1)
-
-          old_conn_tail = """                    ),
-                  ),
-                ),
-              ]),
-            ),
-          ],
-        ),
-      ),
-    );
+old_bar = """  Widget _buildBar() {
+    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
+    return Row("""
+new_bar = """  Widget _buildBar() {
+    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();
     return Container(
-        constraints: const BoxConstraints(maxWidth: 600), child: w);"""
+      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0A4D7A) : const Color(0xFF006BB6),
+      child: Row("""
+assert old_bar in ttxt, "Missing _buildBar"
+ttxt = ttxt.replace(old_bar, new_bar, 1)
 
-          new_conn_tail = """                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ).marginOnly(right: 12);
-    return w;"""
+old_bar_end = """        ).paddingOnly(left: 10)
+      ],
+    );
+  }"""
+new_bar_end = """        ).paddingOnly(left: 10)
+      ],
+    ),
+    );
+  }"""
+assert old_bar_end in ttxt, "Missing _buildBar end"
+ttxt = ttxt.replace(old_bar_end, new_bar_end, 1)
 
-          assert old_conn_tail in ctxt, "Missing Connect box tail"
-          ctxt = ctxt.replace(old_conn_tail, new_conn_tail, 1)
+old_logo = """                        Offstage(
+                          offstage: !showLogo,
+                          child: loadIcon(16),
+                        ),"""
+new_logo = """                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)),
+                          child: Image.asset('assets/viana_banner.png', height: 20, fit: BoxFit.contain),
+                        ),
+                        const Text(
+                          'VianaRemote',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+                        ).marginOnly(left: 8),"""
+assert old_logo in ttxt, "Missing logo block"
+ttxt = ttxt.replace(old_logo, new_logo, 1)
 
-          with open(conn_path, "w", encoding="utf-8") as f:
-              f.write(ctxt)
+old_light_tab = """      selectedTextColor: Colors.black,
+      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
+      selectedIconColor: Color.fromARGB(255, 26, 26, 26),
+      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
+      dividerColor: Color.fromARGB(255, 238, 238, 238),
+      hoverColor: Colors.white54,
+      closeHoverColor: Colors.white,
+      selectedTabBackgroundColor: Colors.white54);"""
+new_light_tab = """      selectedTextColor: Color(0xFF093D6B),
+      unSelectedTextColor: Colors.white,
+      selectedIconColor: Color(0xFF093D6B),
+      unSelectedIconColor: Colors.white,
+      dividerColor: Colors.white24,
+      hoverColor: Colors.white24,
+      closeHoverColor: Colors.white,
+      selectedTabBackgroundColor: Color(0xFFF8FAFC));"""
+assert old_light_tab in ttxt, "Missing light tab colors"
+ttxt = ttxt.replace(old_light_tab, new_light_tab, 1)
 
-          # 7. حذف متن اضافه بالای سایدبار در common.dart
-          common_path = "flutter/lib/common.dart"
-          with open(common_path, "r", encoding="utf-8") as f:
-              cmtxt = f.read()
-          if "Widget loadPowered(BuildContext context) {" in cmtxt:
-              cmtxt = cmtxt.replace("Widget loadPowered(BuildContext context) {", "Widget loadPowered(BuildContext context) {\n  return const SizedBox.shrink();", 1)
-          with open(common_path, "w", encoding="utf-8") as f:
-              f.write(cmtxt)
+old_dark_tab = """      selectedTextColor: Colors.white,
+      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
+      selectedIconColor: Color.fromARGB(255, 192, 192, 192),
+      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
+      dividerColor: Color.fromARGB(255, 64, 64, 64),
+      hoverColor: Colors.black26,
+      closeHoverColor: Colors.black,
+      selectedTabBackgroundColor: Colors.black26);"""
+new_dark_tab = """      selectedTextColor: Colors.white,
+      unSelectedTextColor: Colors.white70,
+      selectedIconColor: Colors.white,
+      unSelectedIconColor: Colors.white,
+      dividerColor: Colors.white24,
+      hoverColor: Colors.white12,
+      closeHoverColor: Colors.black,
+      selectedTabBackgroundColor: Color(0xFF0A1B2E));"""
+assert old_dark_tab in ttxt, "Missing dark tab colors"
+ttxt = ttxt.replace(old_dark_tab, new_dark_tab, 1)
 
-          for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
-              if os.path.exists(tf):
-                  with open(tf, "r", encoding="utf-8", errors="ignore") as f:
-                      txt = f.read()
-                  txt = txt.replace('"RustDesk"', '"VianaRemote"').replace("'RustDesk'", "'VianaRemote'")
-                  with open(tf, "w", encoding="utf-8") as f:
-                      f.write(txt)
+with open(tabbar_path, "w", encoding="utf-8") as f:
+    f.write(ttxt)
 
-          print("SUCCESS: All VianaRemote patches applied cleanly.")
+# 4. پچ peer_tab_page.dart (آبی کردن آیکون‌های زیر خط جداکننده تا سفید و محو نشوند)
+peer_tab_path = "flutter/lib/common/widgets/peer_tab_page.dart"
+with open(peer_tab_path, "r", encoding="utf-8") as f:
+    ptxt = f.read()
 
-      - name: Restore bridge files
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: bridge-artifact
-          path: ./
+old_peer_color = """          final color = selected
+              ? MyTheme.tabbar(context).selectedTextColor
+              : MyTheme.tabbar(context).unSelectedTextColor
+            ?..withOpacity(0.5);"""
+new_peer_color = """          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final color = selected
+              ? (isDark ? const Color(0xFFF7A800) : const Color(0xFF006BB6))
+              : (isDark ? Colors.white60 : const Color(0xFF006BB6).withOpacity(0.55));"""
+assert old_peer_color in ptxt, "Missing peer tab icon color"
+ptxt = ptxt.replace(old_peer_color, new_peer_color, 1)
 
-      - name: Install LLVM and Clang
-        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0
-        with:
-          version: ${{ env.LLVM_VERSION }}
+with open(peer_tab_path, "w", encoding="utf-8") as f:
+    f.write(ptxt)
 
-      - name: Install flutter
-        id: flutter
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225
-        with:
-          channel: "stable"
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          architecture: x64
+# 5. پچ desktop_home_page.dart (سفید کردن لیبل‌های ID و Password در سایدبار آبی تیره)
+home_path = "flutter/lib/desktop/pages/desktop_home_page.dart"
+with open(home_path, "r", encoding="utf-8") as f:
+    htxt = f.read()
 
-      - name: Replace engine with rustdesk custom flutter engine
-        run: |
-          flutter doctor -v
-          flutter precache --windows
-          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
-          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
-          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+old_bg = """        width: isIncomingOnly ? 280.0 : 200.0,
+        color: Theme.of(context).colorScheme.background,"""
+new_bg = """        width: isIncomingOnly ? 280.0 : 220.0,
+        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF072844) : const Color(0xFF093D6B),"""
+assert old_bg in htxt, "Missing left pane bg"
+htxt = htxt.replace(old_bg, new_bg, 1)
 
-      - name: Patch flutter
-        shell: bash
-        run: |
-          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
-          cd $(dirname $(dirname $(which flutter)))
-          if [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]]; then
-            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
-          fi
-
-      - name: Get Flutter packages (lockfile enforced)
-        working-directory: flutter
-        run: flutter pub get --enforce-lockfile
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
-        with:
-          toolchain: ${{ env.SCITER_RUST_VERSION }}
-          targets: ${{ matrix.job.target }}
-          components: "rustfmt"
-
-      - name: Setup vcpkg with Github Actions binary cache
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
-        with:
-          vcpkgDirectory: C:\vcpkg
-          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: true
-
-      - name: Install vcpkg dependencies
-        env:
-          VCPKG_BINARY_SOURCES: 'clear'
-          VCPKG_DEFAULT_HOST_TRIPLET: ${{ matrix.job.vcpkg-triplet }}
-        run: |
-          if ! $VCPKG_ROOT/vcpkg install --triplet ${{ matrix.job.vcpkg-triplet }} --x-install-root="$VCPKG_ROOT/installed"; then
-            exit 1
-          fi
-        shell: bash
-
-      - name: Build rustdesk
-        run: |
-          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
-          mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
-          if (Test-Path "./rustdesk/rustdesk.exe") {
-            Move-Item -Force "./rustdesk/rustdesk.exe" "./rustdesk/VianaRemote.exe"
-          }
-
-          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
-          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
-          Expand-Archive usbmmidd_v2.zip -DestinationPath .
-          Remove-Item -Path usbmmidd_v2\Win32 -Recurse
-          Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
-          mv -Force .\usbmmidd_v2 ./rustdesk
-
-          try {
-            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip -OutFile rustdesk_printer_driver_v4-1.4.zip
-            Invoke-WebRequest -Uri https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip -OutFile printer_driver_adapter.zip
-            Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
-            mkdir ./rustdesk/drivers
-            mv -Force .\rustdesk_printer_driver_v4-1.4 ./rustdesk/drivers/RustDeskPrinterDriver
-            Expand-Archive printer_driver_adapter.zip -DestinationPath .
-            mv -Force .\printer_driver_adapter.dll ./rustdesk
-          } catch {
-            Write-Host "Ignore printer driver error."
-          }
-
-      - name: find Runner.res
-        continue-on-error: true
-        shell: bash
-        run: |
-          runner_res=$(find . -name "Runner.res");
-          if [ "$runner_res" != "" ]; then
-            cp $runner_res ./libs/portable/Runner.res;
-          fi
-
-      - name: Download RustDeskTempTopMostWindow artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: topmostwindow-artifacts-x64
-          path: "./rustdesk"
-
-      - name: Build self-extracted executable
-        shell: bash
-        run: |
-          sed -i '/dpiAware/d' res/manifest.xml
-          pushd ./libs/portable
-          pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/VianaRemote.exe
-          popd
-          mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/VianaRemote-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
-
-      - name: Upload Windows Flutter EXE
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: VianaRemote-windows-x64
-          path: ./SignOutput/*.exe
-          if-no-files-found: error
+old_id_label = """                        Text(
+                          translate("ID"),
