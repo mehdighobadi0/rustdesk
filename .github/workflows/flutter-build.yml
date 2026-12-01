@@ -71,7 +71,6 @@ jobs:
         run: |
           import os, shutil
 
-          # 1. کپی بنر لوگو و آیکون‌ها
           icon_targets = [
               ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
               ("res/icon.png", "flutter/assets/images/icon.png"),
@@ -84,7 +83,6 @@ jobs:
               if os.path.exists(src) and os.path.exists(os.path.dirname(dst)):
                   shutil.copyfile(src, dst)
 
-          # 2. حفظ دقیق تنظیمات شبکه سالم در config.rs
           config_path = "libs/hbb_common/src/config.rs"
           with open(config_path, "r", encoding="utf-8") as f:
               content = f.read()
@@ -100,18 +98,9 @@ jobs:
           )
 
           replacements = [
-              (
-                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());',
-                  'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());',
-              ),
-              (
-                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];',
-                  'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];',
-              ),
-              (
-                  'pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
-                  'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";',
-              ),
+              ('pub static ref APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());', 'pub static ref APP_NAME: RwLock<String> = RwLock::new("VianaRemote".to_owned());'),
+              ('pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];', 'pub const RENDEZVOUS_SERVERS: &[&str] = &["remote.vianadigital.com"];'),
+              ('pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";', 'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";' ),
               (old_defaults, new_defaults),
           ]
           for old, new in replacements:
@@ -121,404 +110,85 @@ jobs:
           with open(config_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          # 3. پچ دقیق tabbar_widget.dart (نوار آبی بالای پنجره + بنر ویانا گوشه بالا سمت چپ)
           tabbar_path = "flutter/lib/desktop/widgets/tabbar_widget.dart"
           with open(tabbar_path, "r", encoding="utf-8") as f:
               ttxt = f.read()
 
-          old_bar_ret = "  Widget _buildBar() {\n    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n    return Row("
-          new_bar_ret = (
-              "  Widget _buildBar() {\n"
-              "    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n"
-              "    return Container(\n"
-              "      color: Theme.of(context).brightness == Brightness.dark\n"
-              "          ? const Color(0xFF0A4D7A)\n"
-              "          : const Color(0xFF006BB6),\n"
-              "      child: Row("
-          )
-          assert old_bar_ret in ttxt, "Missing _buildBar in tabbar_widget.dart"
-          ttxt = ttxt.replace(old_bar_ret, new_bar_ret, 1)
+          old_bar = "  Widget _buildBar() {\n    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n    return Row("
+          new_bar = "  Widget _buildBar() {\n    final isIncomingHomePage = bind.isIncomingOnly() && isInHomePage();\n    return Container(\n      color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0A4D7A) : const Color(0xFF006BB6),\n      child: Row("
+          assert old_bar in ttxt, "Missing _buildBar"
+          ttxt = ttxt.replace(old_bar, new_bar, 1)
 
           old_bar_end = "        ).paddingOnly(left: 10)\n      ],\n    );\n  }"
           new_bar_end = "        ).paddingOnly(left: 10)\n      ],\n    ),\n    );\n  }"
-          assert old_bar_end in ttxt, "Missing _buildBar end in tabbar_widget.dart"
+          assert old_bar_end in ttxt, "Missing _buildBar end"
           ttxt = ttxt.replace(old_bar_end, new_bar_end, 1)
 
-          old_logo_block = """                      child: Row(children: [
-                        Offstage(
-                          offstage: !showLogo,
-                          child: loadIcon(16),
-                        ),
-                        Offstage(
-                            offstage: !showTitle,
-                            child: const Text(
-                              "RustDesk",
-                              style: TextStyle(fontSize: 13),
-                            ).marginOnly(left: 2))
-                      ]).marginOnly(
-                        left: 5,
-                        right: 10,
-                      ),"""
+          old_logo = '                        Offstage(\n                          offstage: !showLogo,\n                          child: loadIcon(16),\n                        ),'
+          new_logo = "                        Image.asset('assets/images/viana_banner.png', height: 24, fit: BoxFit.contain, errorBuilder: (_, __, ___) => loadIcon(16)),\n                        const Text('VianaRemote', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)).marginOnly(left: 8),"
+          assert old_logo in ttxt, "Missing logo block"
+          ttxt = ttxt.replace(old_logo, new_logo, 1)
 
-          new_logo_block = """                      child: Row(children: [
-                        Image.asset(
-                          'assets/images/viana_banner.png',
-                          height: 24,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => loadIcon(16),
-                        ),
-                        const Text(
-                          "VianaRemote",
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ).marginOnly(left: 8),
-                      ]).marginOnly(
-                        left: 10,
-                        right: 14,
-                      ),"""
-          assert old_logo_block in ttxt, "Missing logo block in tabbar_widget.dart"
-          ttxt = ttxt.replace(old_logo_block, new_logo_block, 1)
+          old_light_tab = "      selectedTextColor: Colors.black,\n      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),\n      selectedIconColor: Color.fromARGB(255, 26, 26, 26),\n      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),\n      dividerColor: Color.fromARGB(255, 238, 238, 238),\n      hoverColor: Colors.white54,\n      closeHoverColor: Colors.white,\n      selectedTabBackgroundColor: Colors.white54);"
+          new_light_tab = "      selectedTextColor: Color(0xFF093D6B),\n      unSelectedTextColor: Colors.white,\n      selectedIconColor: Color(0xFF093D6B),\n      unSelectedIconColor: Colors.white,\n      dividerColor: Colors.white24,\n      hoverColor: Colors.white24,\n      closeHoverColor: Colors.white,\n      selectedTabBackgroundColor: Color(0xFFF8FAFC));"
+          assert old_light_tab in ttxt, "Missing light tab colors"
+          ttxt = ttxt.replace(old_light_tab, new_light_tab, 1)
 
-          old_tab_light = """  static const light = TabbarTheme(
-      selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color.fromARGB(255, 162, 203, 241),
-      selectedTextColor: Colors.black,
-      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
-      selectedIconColor: Color.fromARGB(255, 26, 26, 26),
-      unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
-      dividerColor: Color.fromARGB(255, 238, 238, 238),
-      hoverColor: Colors.white54,
-      closeHoverColor: Colors.white,
-      selectedTabBackgroundColor: Colors.white54);"""
-
-          new_tab_light = """  static const light = TabbarTheme(
-      selectedTabIconColor: MyTheme.vianaBlue,
-      unSelectedTabIconColor: Colors.white70,
-      selectedTextColor: Color(0xFF093D6B),
-      unSelectedTextColor: Colors.white,
-      selectedIconColor: Color(0xFF093D6B),
-      unSelectedIconColor: Colors.white,
-      dividerColor: Colors.white24,
-      hoverColor: Colors.white24,
-      closeHoverColor: Colors.white,
-      selectedTabBackgroundColor: Color(0xFFF8FAFC));"""
-          assert old_tab_light in ttxt, "Missing TabbarTheme.light in tabbar_widget.dart"
-          ttxt = ttxt.replace(old_tab_light, new_tab_light, 1)
-
-          old_tab_dark = """  static const dark = TabbarTheme(
-      selectedTabIconColor: MyTheme.accent,
-      unSelectedTabIconColor: Color.fromARGB(255, 30, 65, 98),
-      selectedTextColor: Colors.white,
-      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
-      selectedIconColor: Color.fromARGB(255, 192, 192, 192),
-      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
-      dividerColor: Color.fromARGB(255, 64, 64, 64),
-      hoverColor: Colors.black26,
-      closeHoverColor: Colors.black,
-      selectedTabBackgroundColor: Colors.black26);"""
-
-          new_tab_dark = """  static const dark = TabbarTheme(
-      selectedTabIconColor: MyTheme.vianaGold,
-      unSelectedTabIconColor: Colors.white70,
-      selectedTextColor: Colors.white,
-      unSelectedTextColor: Colors.white70,
-      selectedIconColor: Colors.white,
-      unSelectedIconColor: Colors.white,
-      dividerColor: Colors.white24,
-      hoverColor: Colors.white12,
-      closeHoverColor: Colors.black,
-      selectedTabBackgroundColor: Color(0xFF0A1B2E));"""
-          assert old_tab_dark in ttxt, "Missing TabbarTheme.dark in tabbar_widget.dart"
-          ttxt = ttxt.replace(old_tab_dark, new_tab_dark, 1)
+          old_dark_tab = "      selectedTextColor: Colors.white,\n      unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),\n      selectedIconColor: Color.fromARGB(255, 192, 192, 192),\n      unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),\n      dividerColor: Color.fromARGB(255, 64, 64, 64),\n      hoverColor: Colors.black26,\n      closeHoverColor: Colors.black,\n      selectedTabBackgroundColor: Colors.black26);"
+          new_dark_tab = "      selectedTextColor: Colors.white,\n      unSelectedTextColor: Colors.white70,\n      selectedIconColor: Colors.white,\n      unSelectedIconColor: Colors.white,\n      dividerColor: Colors.white24,\n      hoverColor: Colors.white12,\n      closeHoverColor: Colors.black,\n      selectedTabBackgroundColor: Color(0xFF0A1B2E));"
+          assert old_dark_tab in ttxt, "Missing dark tab colors"
+          ttxt = ttxt.replace(old_dark_tab, new_dark_tab, 1)
 
           with open(tabbar_path, "w", encoding="utf-8") as f:
               f.write(ttxt)
 
-          # 4. پچ دقیق desktop_home_page.dart (سایدبار سرمه‌ای یکدست بدون باکس سفید + ID طلایی)
           home_path = "flutter/lib/desktop/pages/desktop_home_page.dart"
           with open(home_path, "r", encoding="utf-8") as f:
               htxt = f.read()
 
-          old_left_bg = """      child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
-        color: Theme.of(context).colorScheme.background,"""
-          new_left_bg = """      child: Container(
-        width: isIncomingOnly ? 280.0 : 220.0,
-        color: Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFF072844)
-            : const Color(0xFF093D6B),"""
-          assert old_left_bg in htxt, "Missing left pane bg in desktop_home_page.dart"
-          htxt = htxt.replace(old_left_bg, new_left_bg, 1)
+          old_bg = "        width: isIncomingOnly ? 280.0 : 200.0,\n        color: Theme.of(context).colorScheme.background,"
+          new_bg = "        width: isIncomingOnly ? 280.0 : 220.0,\n        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF072844) : const Color(0xFF093D6B),"
+          assert old_bg in htxt, "Missing left pane bg"
+          htxt = htxt.replace(old_bg, new_bg, 1)
 
-          # اصلاح ID Board: حذف کادر سفید (filled: false) و طلایی کردن شماره ID
-          old_id_board = """                        Text(
-                          translate("ID"),
-                          style: TextStyle(
-                              fontSize: 14,
-                              color: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.color
-                                  ?.withOpacity(0.5)),
-                        ).marginOnly(top: 5),
-                        buildPopupMenu(context)
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: GestureDetector(
-                      onDoubleTap: () {
-                        Clipboard.setData(
-                            ClipboardData(text: model.serverId.text));
-                        showToast(translate("Copied"));
-                      },
-                      child: TextFormField(
-                        controller: model.serverId,
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.only(top: 10, bottom: 10),
-                        ),
-                        style: TextStyle(
-                          fontSize: 22,
-                        ),
-                      ).workaroundFreezeLinuxMint(),
-                    ),
-                  )"""
+          old_id_tf = "                      child: TextFormField(\n                        controller: model.serverId,\n                        readOnly: true,\n                        decoration: InputDecoration(\n                          border: InputBorder.none,\n                          contentPadding: EdgeInsets.only(top: 10, bottom: 10),\n                        ),\n                        style: TextStyle(\n                          fontSize: 22,\n                        ),\n                      )"
+          new_id_tf = "                      child: TextFormField(\n                        controller: model.serverId,\n                        readOnly: true,\n                        decoration: const InputDecoration(\n                          filled: false,\n                          border: InputBorder.none,\n                          enabledBorder: InputBorder.none,\n                          focusedBorder: InputBorder.none,\n                          contentPadding: EdgeInsets.only(top: 8, bottom: 8),\n                        ),\n                        style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFFF7A800)),\n                      )"
+          assert old_id_tf in htxt, "Missing ID field"
+          htxt = htxt.replace(old_id_tf, new_id_tf, 1)
 
-          new_id_board = """                        const Text(
-                          "ID",
-                          style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.white70),
-                        ).marginOnly(top: 5),
-                        buildPopupMenu(context)
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: GestureDetector(
-                      onDoubleTap: () {
-                        Clipboard.setData(
-                            ClipboardData(text: model.serverId.text));
-                        showToast(translate("Copied"));
-                      },
-                      child: TextFormField(
-                        controller: model.serverId,
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.only(top: 8, bottom: 8),
-                        ),
-                        style: const TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFF7A800),
-                        ),
-                      ).workaroundFreezeLinuxMint(),
-                    ),
-                  )"""
-          assert old_id_board in htxt, "Missing ID board in desktop_home_page.dart"
-          htxt = htxt.replace(old_id_board, new_id_board, 1)
+          old_pw_tf = "                          child: TextFormField(\n                            controller: model.serverPasswd,\n                            readOnly: true,\n                            decoration: InputDecoration(\n                              border: InputBorder.none,\n                              contentPadding:\n                                  EdgeInsets.only(top: 14, bottom: 10),\n                            ),\n                            style: TextStyle(fontSize: 15),\n                          )"
+          new_pw_tf = "                          child: TextFormField(\n                            controller: model.serverPasswd,\n                            readOnly: true,\n                            decoration: const InputDecoration(\n                              filled: false,\n                              border: InputBorder.none,\n                              enabledBorder: InputBorder.none,\n                              focusedBorder: InputBorder.none,\n                              contentPadding: EdgeInsets.only(top: 12, bottom: 8),\n                            ),\n                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),\n                          )"
+          assert old_pw_tf in htxt, "Missing Password field"
+          htxt = htxt.replace(old_pw_tf, new_pw_tf, 1)
 
-          # اصلاح دکمه سه‌نقطه کنار ID روی سایدبار آبی
-          old_popup_btn = """          () => CircleAvatar(
-            radius: 15,
-            backgroundColor: hover.value
-                ? Theme.of(context).scaffoldBackgroundColor
-                : Theme.of(context).colorScheme.background,
-            child: Icon(
-              Icons.more_vert_outlined,
-              size: 20,
-              color: hover.value ? textColor : textColor?.withOpacity(0.5),
-            ),
-          ),"""
-          new_popup_btn = """          () => CircleAvatar(
-            radius: 15,
-            backgroundColor: hover.value ? Colors.white12 : Colors.transparent,
-            child: const Icon(
-              Icons.more_vert_outlined,
-              size: 20,
-              color: Colors.white70,
-            ),
-          ),"""
-          assert old_popup_btn in htxt, "Missing popup btn in desktop_home_page.dart"
-          htxt = htxt.replace(old_popup_btn, new_popup_btn, 1)
-
-          # اصلاح Password Board: حذف مستطیل سفید (filled: false) و سفید کردن متن رمز
-          old_pass_board = """                  AutoSizeText(
-                    translate("One-time Password"),
-                    style: TextStyle(
-                        fontSize: 14, color: textColor?.withOpacity(0.5)),
-                    maxLines: 1,
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onDoubleTap: () {
-                            if (showOneTime) {
-                              Clipboard.setData(
-                                  ClipboardData(text: model.serverPasswd.text));
-                              showToast(translate("Copied"));
-                            }
-                          },
-                          child: TextFormField(
-                            controller: model.serverPasswd,
-                            readOnly: true,
-                            decoration: InputDecoration(
-                              border: InputBorder.none,
-                              contentPadding:
-                                  EdgeInsets.only(top: 14, bottom: 10),
-                            ),
-                            style: TextStyle(fontSize: 15),
-                          ).workaroundFreezeLinuxMint(),
-                        ),
-                      ),"""
-
-          new_pass_board = """                  AutoSizeText(
-                    translate("One-time Password"),
-                    style: const TextStyle(
-                        fontSize: 13, color: Colors.white70),
-                    maxLines: 1,
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onDoubleTap: () {
-                            if (showOneTime) {
-                              Clipboard.setData(
-                                  ClipboardData(text: model.serverPasswd.text));
-                              showToast(translate("Copied"));
-                            }
-                          },
-                          child: TextFormField(
-                            controller: model.serverPasswd,
-                            readOnly: true,
-                            decoration: const InputDecoration(
-                              filled: false,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding:
-                                  EdgeInsets.only(top: 12, bottom: 8),
-                            ),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ).workaroundFreezeLinuxMint(),
-                        ),
-                      ),"""
-          assert old_pass_board in htxt, "Missing password board in desktop_home_page.dart"
-          htxt = htxt.replace(old_pass_board, new_pass_board, 1)
-
-          # سفید کردن عنوان Your Desktop و متن راهنما در سایدبار آبی
-          old_tip = """                  child: Text(
-                    translate("Your Desktop"),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-            ],
-          ),
-          SizedBox(
-            height: 10.0,
-          ),
-          if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),"""
-
-          new_tip = """                  child: Text(
-                    translate("Your Desktop"),
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(
-            height: 10.0,
-          ),
-          if (!isOutgoingOnly)
-            Text(
-              translate("desk_tip"),
-              overflow: TextOverflow.clip,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.white70,
-                height: 1.25,
-              ),
-            ),"""
-          assert old_tip in htxt, "Missing tip block in desktop_home_page.dart"
+          old_tip = '                    translate("Your Desktop"),\n                    style: Theme.of(context).textTheme.titleLarge,\n                  ),\n                ),\n            ],\n          ),\n          SizedBox(\n            height: 10.0,\n          ),\n          if (!isOutgoingOnly)\n            Text(\n              translate("desk_tip"),\n              overflow: TextOverflow.clip,\n              style: Theme.of(context).textTheme.bodySmall,'
+          new_tip = '                    translate("Your Desktop"),\n                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Colors.white),\n                  ),\n                ),\n            ],\n          ),\n          const SizedBox(\n            height: 10.0,\n          ),\n          if (!isOutgoingOnly)\n            Text(\n              translate("desk_tip"),\n              overflow: TextOverflow.clip,\n              style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.25),'
+          assert old_tip in htxt, "Missing Your Desktop tip"
           htxt = htxt.replace(old_tip, new_tip, 1)
 
           with open(home_path, "w", encoding="utf-8") as f:
               f.write(htxt)
 
-          # 5. پچ دقیق connection_page.dart (دکمه Connect طلایی با متن تیره)
           conn_path = "flutter/lib/desktop/pages/connection_page.dart"
           with open(conn_path, "r", encoding="utf-8") as f:
               ctxt = f.read()
 
-          old_connect_btn = """                SizedBox(
-                  height: 28.0,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
-                ),"""
-
-          new_connect_btn = """                SizedBox(
-                  height: 32.0,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF7A800),
-                      foregroundColor: const Color(0xFF111827),
-                      textStyle: const TextStyle(fontWeight: FontWeight.bold),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    onPressed: () {
-                      onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
-                ),"""
-          assert old_connect_btn in ctxt, "Missing Connect button in connection_page.dart"
-          ctxt = ctxt.replace(old_connect_btn, new_connect_btn, 1)
+          old_btn = '                SizedBox(\n                  height: 28.0,\n                  child: ElevatedButton(\n                    onPressed: () {\n                      onConnect();\n                    },\n                    child: Text(translate("Connect")),\n                  ),\n                ),'
+          new_btn = '                SizedBox(\n                  height: 32.0,\n                  child: ElevatedButton(\n                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF7A800), foregroundColor: const Color(0xFF111827), textStyle: const TextStyle(fontWeight: FontWeight.bold)),\n                    onPressed: () {\n                      onConnect();\n                    },\n                    child: Text(translate("Connect")),\n                  ),\n                ),'
+          assert old_btn in ctxt, "Missing Connect button"
+          ctxt = ctxt.replace(old_btn, new_btn, 1)
 
           with open(conn_path, "w", encoding="utf-8") as f:
               f.write(ctxt)
 
-          # 6. حذف متن ناخوانای بالای سایدبار در common.dart
           common_path = "flutter/lib/common.dart"
           with open(common_path, "r", encoding="utf-8") as f:
               cmtxt = f.read()
-          old_powered = "Widget loadPowered(BuildContext context) {"
-          new_powered = "Widget loadPowered(BuildContext context) {\n  return const SizedBox.shrink();"
-          if old_powered in cmtxt:
-              cmtxt = cmtxt.replace(old_powered, new_powered, 1)
+          if "Widget loadPowered(BuildContext context) {" in cmtxt:
+              cmtxt = cmtxt.replace("Widget loadPowered(BuildContext context) {", "Widget loadPowered(BuildContext context) {\n  return const SizedBox.shrink();", 1)
           with open(common_path, "w", encoding="utf-8") as f:
               f.write(cmtxt)
 
-          # 7. تغییر نام نمایشی پنجره
           for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
               if os.path.exists(tf):
                   with open(tf, "r", encoding="utf-8", errors="ignore") as f:
@@ -527,7 +197,7 @@ jobs:
                   with open(tf, "w", encoding="utf-8") as f:
                       f.write(txt)
 
-          print("SUCCESS: All exact Plan B UI patches, logo, themes, and network settings applied.")
+          print("SUCCESS: All VianaRemote patches applied cleanly.")
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
