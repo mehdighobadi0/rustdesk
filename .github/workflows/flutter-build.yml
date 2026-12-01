@@ -12,17 +12,6 @@ on:
       publish-update-metadata:
         type: boolean
         default: false
-  workflow_call:
-    inputs:
-      upload-artifact:
-        type: boolean
-        default: true
-      upload-tag:
-        type: string
-        default: "nightly"
-      publish-update-metadata:
-        type: boolean
-        default: false
 
 env:
   SCITER_RUST_VERSION: "1.75"
@@ -36,10 +25,6 @@ env:
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "-2"
-  RENDEZVOUS_SERVER: "remote.vianadigital.com"
-  RS_PUB_KEY: "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs="
-  API_SERVER: "http://remote.vianadigital.com:21114"
-  APP_NAME: "VianaRemote"
 
 jobs:
   generate-bridge:
@@ -81,7 +66,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Inject VianaRemote Server, Relay, API, Key & Branding
+      - name: Inject VianaRemote Network Defaults and Branding
         shell: python
         run: |
           import os, shutil
@@ -96,44 +81,18 @@ jobs:
           for src, dst in icon_targets:
               if os.path.exists(src) and os.path.exists(os.path.dirname(dst)):
                   shutil.copyfile(src, dst)
-                  print(f"Copied {src} -> {dst}")
 
           config_path = "libs/hbb_common/src/config.rs"
           with open(config_path, "r", encoding="utf-8") as f:
               content = f.read()
 
-          old_get_option = (
-              "    pub fn get_option(k: &str) -> String {\n"
-              "        get_or(\n"
-              "            &OVERWRITE_SETTINGS,\n"
-              "            &CONFIG2.read().unwrap().options,\n"
-              "            &DEFAULT_SETTINGS,\n"
-              "            k,\n"
-              "        )\n"
-              "        .unwrap_or_default()\n"
-              "    }"
-          )
-
-          new_get_option = (
-              "    pub fn get_option(k: &str) -> String {\n"
-              "        let val = get_or(\n"
-              "            &OVERWRITE_SETTINGS,\n"
-              "            &CONFIG2.read().unwrap().options,\n"
-              "            &DEFAULT_SETTINGS,\n"
-              "            k,\n"
-              "        )\n"
-              "        .unwrap_or_default();\n"
-              "        if val.is_empty() {\n"
-              "            match k {\n"
-              '                "custom-rendezvous-server" => return "remote.vianadigital.com".to_owned(),\n'
-              '                "relay-server" => return "remote.vianadigital.com".to_owned(),\n'
-              '                "api-server" => return "http://remote.vianadigital.com:21114".to_owned(),\n'
-              '                "key" => return "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned(),\n'
-              "                _ => {}\n"
-              "            }\n"
-              "        }\n"
-              "        val\n"
-              "    }"
+          old_defaults = "pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();"
+          new_defaults = (
+              'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([\n'
+              '        ("custom-rendezvous-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
+              '        ("relay-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
+              '        ("key".to_owned(), "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned()),\n'
+              '    ]));'
           )
 
           replacements = [
@@ -149,25 +108,19 @@ jobs:
                   'pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
                   'pub const RS_PUB_KEY: &str = "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=";',
               ),
-              (old_get_option, new_get_option),
+              (old_defaults, new_defaults),
           ]
 
           for old, new in replacements:
-              assert old in content, f"ERROR: Target block not found in config.rs:\n{old}"
+              assert old in content, f"Missing target in config.rs: {old}"
               content = content.replace(old, new, 1)
 
           with open(config_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          print("=== SUCCESS: ALL 4 SERVER FIELDS & APP_NAME INJECTED IN config.rs ===")
+          print("SUCCESS: DEFAULT_SETTINGS injected into config.rs")
 
-          text_files = [
-              "flutter/windows/runner/Runner.rc",
-              "flutter/windows/CMakeLists.txt",
-              "flutter/lib/main.dart",
-              "src/common.rs",
-          ]
-          for tf in text_files:
+          for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
               if os.path.exists(tf):
                   with open(tf, "r", encoding="utf-8", errors="ignore") as f:
                       txt = f.read()
