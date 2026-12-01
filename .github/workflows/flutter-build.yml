@@ -66,22 +66,25 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Inject VianaRemote Network Defaults and Branding
+      - name: Inject VianaRemote Configs, Logo & Dual Themes
         shell: python
         run: |
-          import os, shutil
+          import os, re, shutil
 
+          # 1. کپی آیکون‌ها و بنر لوگو در مسیرهای استاندارد ویندوز و فلاتر
           icon_targets = [
               ("res/icon.ico", "flutter/windows/runner/resources/app_icon.ico"),
               ("res/icon.png", "flutter/assets/images/icon.png"),
               ("res/logo.png", "flutter/assets/images/logo.png"),
               ("res/logo.png", "flutter/assets/images/logo_light.png"),
               ("res/logo.png", "flutter/assets/images/logo_dark.png"),
+              ("res/viana_banner.png", "flutter/assets/images/viana_banner.png"),
           ]
           for src, dst in icon_targets:
               if os.path.exists(src) and os.path.exists(os.path.dirname(dst)):
                   shutil.copyfile(src, dst)
 
+          # 2. حفظ دقیق تنظیمات شبکه سالم و نام برنامه در config.rs
           config_path = "libs/hbb_common/src/config.rs"
           with open(config_path, "r", encoding="utf-8") as f:
               content = f.read()
@@ -119,8 +122,73 @@ jobs:
           with open(config_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          print("SUCCESS: All 4 network fields and VianaRemote branding injected.")
+          # 3. پالت رنگی Light و Dark در common.dart
+          common_dart = "flutter/lib/common.dart"
+          if os.path.exists(common_dart):
+              with open(common_dart, "r", encoding="utf-8") as f:
+                  dart_txt = f.read()
 
+              dart_txt = re.sub(r'Color\(\s*0xFF0071FF\s*\)', 'Color(0xFF0B66A3)', dart_txt, flags=re.IGNORECASE)
+              dart_txt = re.sub(r'Color\(\s*0xFF141414\s*\)', 'Color(0xFF0E1722)', dart_txt, flags=re.IGNORECASE)
+              dart_txt = re.sub(r'Color\(\s*0xFF1F1F1F\s*\)', 'Color(0xFF152232)', dart_txt, flags=re.IGNORECASE)
+
+              with open(common_dart, "w", encoding="utf-8") as f:
+                  f.write(dart_txt)
+
+          # 4. اعمال استایل سایدبار آبی تیره (#093D6B / #072844)، ID طلایی و دکمه Connect طلایی
+          home_dart = "flutter/lib/desktop/pages/desktop_home_page.dart"
+          if os.path.exists(home_dart):
+              with open(home_dart, "r", encoding="utf-8") as f:
+                  htxt = f.read()
+
+              htxt = htxt.replace(
+                  "color: Theme.of(context).colorScheme.background,",
+                  "color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF072844) : const Color(0xFF093D6B),"
+              )
+              htxt = htxt.replace(
+                  "backgroundColor: MyTheme.accent",
+                  "backgroundColor: const Color(0xFFF2A900), foregroundColor: const Color(0xFF111827)"
+              )
+              # تغییر رنگ متن ID در سایدبار به طلایی (#F2A900)
+              htxt = re.sub(
+                  r'(fontSize:\s*28[^}]*?color:\s*)([^,\)]+)',
+                  r'\1const Color(0xFFF2A900)',
+                  htxt,
+                  count=1,
+                  flags=re.DOTALL
+              )
+              # سفید کردن رنگ متون فرعی سایدبار روی پس‌زمینه آبی تیره
+              htxt = htxt.replace(
+                  "Text(translate('Your Desktop')",
+                  "Text(translate('Your Desktop'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)"
+              )
+              with open(home_dart, "w", encoding="utf-8") as f:
+                  f.write(htxt)
+
+          # 5. رنگ نوار تب‌های بالای پنجره و درج لوگوی ویانا در گوشه بالا سمت چپ
+          tabbar_dart = "flutter/lib/desktop/widgets/tabbar_widget.dart"
+          if os.path.exists(tabbar_dart):
+              with open(tabbar_dart, "r", encoding="utf-8") as f:
+                  ttxt = f.read()
+
+              ttxt = ttxt.replace(
+                  "color: MyTheme.tabbar(context),",
+                  "color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0A4D7A) : const Color(0xFF0B66A3),"
+              )
+              if os.path.exists("flutter/assets/images/viana_banner.png") and "children: [" in ttxt:
+                  logo_widget = (
+                      "children: [\n"
+                      "          Padding(\n"
+                      "            padding: const EdgeInsets.only(left: 12.0, right: 16.0),\n"
+                      "            child: Image.asset('assets/images/viana_banner.png', height: 26, fit: BoxFit.contain),\n"
+                      "          ),\n"
+                  )
+                  ttxt = ttxt.replace("children: [", logo_widget, 1)
+
+              with open(tabbar_dart, "w", encoding="utf-8") as f:
+                  f.write(ttxt)
+
+          # 6. تغییر نام نمایشی به VianaRemote
           for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
               if os.path.exists(tf):
                   with open(tf, "r", encoding="utf-8", errors="ignore") as f:
@@ -128,6 +196,8 @@ jobs:
                   txt = txt.replace('"RustDesk"', '"VianaRemote"').replace("'RustDesk'", "'VianaRemote'")
                   with open(tf, "w", encoding="utf-8") as f:
                       f.write(txt)
+
+          print("SUCCESS: All network configs, Plan B Light/Dark themes, and Viana logo injected.")
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
