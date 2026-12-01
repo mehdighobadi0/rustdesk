@@ -91,6 +91,7 @@ jobs:
               'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([\n'
               '        ("custom-rendezvous-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
               '        ("relay-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
+              '        ("api-server".to_owned(), "http://remote.vianadigital.com:21114".to_owned()),\n'
               '        ("key".to_owned(), "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned()),\n'
               '    ]));'
           )
@@ -118,7 +119,7 @@ jobs:
           with open(config_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          print("SUCCESS: DEFAULT_SETTINGS and VianaRemote branding injected.")
+          print("SUCCESS: All 4 network fields and VianaRemote branding injected.")
 
           for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
               if os.path.exists(tf):
