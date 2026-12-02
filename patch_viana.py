@@ -6,7 +6,7 @@ from PIL import Image
 print("Starting VianaDesk unified build & branding patch...")
 
 # ==============================================================================
-# 1. تبدیل و جایگزینی آیکون‌ها و لوگوهای جدید (حذف پس‌زمینه سفید)
+# 1. پردازش آیکون و جایگزینی مستقیم لوگوی جدید شفاف (سفید و زرد)
 # ==============================================================================
 def make_transparent_png(img_path, out_path, size=None):
     img = Image.open(img_path).convert("RGBA")
@@ -37,16 +37,24 @@ if os.path.exists("viana_assets/icon_mark.jpg"):
     icon_img.save("flutter/windows/runner/resources/app_icon.ico", format="ICO", sizes=ico_sizes)
     print("[VIANA-PATCH] Updated app icons (.ico & .png) from viana_assets/icon_mark.jpg")
 
-# پردازش لوگوی کامل (Viana Digital Transformation)
+# کپی مستقیم لوگوی شفاف جدید (بدون دستکاری پیکسل‌های سفید) و برش حاشیه اضافه
+assert os.path.exists("viana_assets/logo_new.png"), "Missing viana_assets/logo_new.png"
+new_logo_img = Image.open("viana_assets/logo_new.png").convert("RGBA")
+bbox = new_logo_img.getbbox()
+if bbox:
+    new_logo_img = new_logo_img.crop(bbox)
+os.makedirs("flutter/assets", exist_ok=True)
+new_logo_img.save("res/viana_banner.png", "PNG")
+new_logo_img.save("flutter/assets/viana_banner.png", "PNG")
+new_logo_img.save("flutter/assets/logo_dark.png", "PNG")
+
 if os.path.exists("viana_assets/logo_full.jpg"):
-    make_transparent_png("viana_assets/logo_full.jpg", "res/viana_banner.png")
-    make_transparent_png("viana_assets/logo_full.jpg", "flutter/assets/viana_banner.png")
-    for dst in ["flutter/assets/logo.png", "flutter/assets/logo_light.png", "flutter/assets/logo_dark.png"]:
-        shutil.copyfile("flutter/assets/viana_banner.png", dst)
-    print("[VIANA-PATCH] Updated header & app logos from viana_assets/logo_full.jpg")
+    make_transparent_png("viana_assets/logo_full.jpg", "flutter/assets/logo.png")
+    shutil.copyfile("flutter/assets/logo.png", "flutter/assets/logo_light.png")
 else:
-    assert os.path.exists("res/viana_banner.png"), "Missing viana_assets/logo_full.jpg or res/viana_banner.png"
-    shutil.copyfile("res/viana_banner.png", "flutter/assets/viana_banner.png")
+    shutil.copyfile("flutter/assets/viana_banner.png", "flutter/assets/logo.png")
+    shutil.copyfile("flutter/assets/viana_banner.png", "flutter/assets/logo_light.png")
+print("[VIANA-PATCH] Applied transparent white/yellow logo_new.png directly!")
 
 # ==============================================================================
 # 2. تنظیمات شبکه، ثبت خودکار کلاینت در API و نام برنامه VianaDesk در config.rs
@@ -81,7 +89,7 @@ with open(config_path, "w", encoding="utf-8") as f:
     f.write(content)
 
 # ==============================================================================
-# 3. پچ tabbar_widget.dart (نوار آبی #0078D4 + لوگو + نام VianaDesk + رنگ‌های Light/Dark)
+# 3. پچ tabbar_widget.dart (نوار آبی #0078D4 + لوگوی جدید با ارتفاع 26 + نام VianaDesk)
 # ==============================================================================
 tabbar_path = "flutter/lib/desktop/widgets/tabbar_widget.dart"
 with open(tabbar_path, "r", encoding="utf-8") as f:
@@ -114,11 +122,11 @@ old_logo = """                        Offstage(
                           offstage: !showLogo,
                           child: loadIcon(16),
                         ),"""
-new_logo = """                        Image.asset('assets/viana_banner.png', height: 22, fit: BoxFit.contain),
+new_logo = """                        Image.asset('assets/viana_banner.png', height: 26, fit: BoxFit.contain),
                         const Text(
                           'VianaDesk',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
-                        ).marginOnly(left: 8),"""
+                        ).marginOnly(left: 10),"""
 assert old_logo in ttxt, "Missing logo block"
 ttxt = ttxt.replace(old_logo, new_logo, 1)
 
@@ -534,7 +542,7 @@ with open(common_path, "w", encoding="utf-8") as f:
     f.write(cmtxt)
 
 # ==============================================================================
-# 8. تغییر نام برنامه به VianaDesk و اصلاح ایمن صفحه About (بدون شکستن سینتکس Dart)
+# 8. تغییر نام برنامه به VianaDesk و اصلاح ایمن صفحه About
 # ==============================================================================
 for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
     if os.path.exists(tf):
@@ -555,9 +563,7 @@ if os.path.exists(setting_page):
     sp = sp.replace("Purslane Tech Pte. Ltd.", "Viana Digital")
     sp = sp.replace("https://rustdesk.com", "https://vianadigital.com")
     sp = sp.replace("http://rustdesk.com", "https://vianadigital.com")
-    # تغییر رنگ کادر پایین صفحه About به آبی سازمانی Viana Blue
     sp = sp.replace("Color(0xFF2C8CFF)", "Color(0xFF0078D4)")
-    # غیرفعال کردن ایمن دکمه Privacy Statement بدون حذف کردن کاماها یا پرانتزهای Dart
     sp = sp.replace('translate("Privacy Statement")', '""')
     sp = sp.replace("translate('Privacy Statement')", "''")
     sp = sp.replace('"https://rustdesk.com/privacy.html"', '"https://vianadigital.com"')
