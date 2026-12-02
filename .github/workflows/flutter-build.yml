@@ -66,8 +66,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Inject VianaRemote Configs & Exact Plan B UI
-        run: python patch_viana.py
+      - name: Inject VianaDesk Configs & Branding
+        run: |
+          pip install Pillow
+          python patch_viana.py
 
       - name: Restore bridge files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
@@ -100,8 +102,8 @@ jobs:
       - name: Patch flutter
         shell: bash
         run: |
-          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
-          cd $(dirname $(dirname $(which flutter)))
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname$(which flutter)))
+          cd $(dirname $(dirname$(which flutter)))
           if [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]]; then
             git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
           fi
@@ -139,7 +141,7 @@ jobs:
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
           if (Test-Path "./rustdesk/rustdesk.exe") {
-            Move-Item -Force "./rustdesk/rustdesk.exe" "./rustdesk/VianaRemote.exe"
+            Move-Item -Force "./rustdesk/rustdesk.exe" "./rustdesk/VianaDesk.exe"
           }
 
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
@@ -158,38 +160,4 @@ jobs:
             Expand-Archive printer_driver_adapter.zip -DestinationPath .
             mv -Force .\printer_driver_adapter.dll ./rustdesk
           } catch {
-            Write-Host "Ignore printer driver error."
-          }
-
-      - name: find Runner.res
-        continue-on-error: true
-        shell: bash
-        run: |
-          runner_res=$(find . -name "Runner.res");
-          if [ "$runner_res" != "" ]; then
-            cp $runner_res ./libs/portable/Runner.res;
-          fi
-
-      - name: Download RustDeskTempTopMostWindow artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: topmostwindow-artifacts-x64
-          path: "./rustdesk"
-
-      - name: Build self-extracted executable
-        shell: bash
-        run: |
-          sed -i '/dpiAware/d' res/manifest.xml
-          pushd ./libs/portable
-          pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/VianaRemote.exe
-          popd
-          mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/VianaRemote-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
-
-      - name: Upload Windows Flutter EXE
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: VianaRemote-windows-x64
-          path: ./SignOutput/*.exe
-          if-no-files-found: error
+            Write-
