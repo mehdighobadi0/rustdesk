@@ -1,7 +1,8 @@
 import os
+import re
 import shutil
 
-# 1. کپی بنر لوگو مستقیماً به flutter/assets/viana_banner.png (مطابق pubspec.yaml)
+# 1. کپی بنر لوگو مستقیماً به flutter/assets/viana_banner.png
 assert os.path.exists("res/viana_banner.png"), "Missing res/viana_banner.png"
 shutil.copyfile("res/viana_banner.png", "flutter/assets/viana_banner.png")
 
@@ -16,7 +17,7 @@ for src, dst in icon_targets:
     if os.path.exists(src):
         shutil.copyfile(src, dst)
 
-# 2. حفظ دقیق تنظیمات شبکه سالم در config.rs
+# 2. تنظیمات شبکه، ثبت خودکار کلاینت در API و نام برنامه در config.rs
 config_path = "libs/hbb_common/src/config.rs"
 with open(config_path, "r", encoding="utf-8") as f:
     content = f.read()
@@ -28,6 +29,8 @@ new_defaults = (
     '        ("relay-server".to_owned(), "remote.vianadigital.com".to_owned()),\n'
     '        ("api-server".to_owned(), "http://remote.vianadigital.com:21114".to_owned()),\n'
     '        ("key".to_owned(), "s9oOoqampY+CnWS8YHKdwBEw3f9dDiiThrBr4qHzxMs=".to_owned()),\n'
+    '        ("enable-abr".to_owned(), "Y".to_owned()),\n'
+    '        ("allow-auto-disconnect".to_owned(), "N".to_owned()),\n'
     '    ]));'
 )
 
@@ -44,7 +47,7 @@ for old, new in replacements:
 with open(config_path, "w", encoding="utf-8") as f:
     f.write(content)
 
-# 3. پچ tabbar_widget.dart (نوار آبی + لوگوی پروانه‌ای ویانا گوشه بالا سمت چپ)
+# 3. پچ tabbar_widget.dart (نوار آبی + لوگوی بدون کادر سفید + اصلاح رنگ آیکون Settings)
 tabbar_path = "flutter/lib/desktop/widgets/tabbar_widget.dart"
 with open(tabbar_path, "r", encoding="utf-8") as f:
     ttxt = f.read()
@@ -76,11 +79,7 @@ old_logo = """                        Offstage(
                           offstage: !showLogo,
                           child: loadIcon(16),
                         ),"""
-new_logo = """                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(5)),
-                          child: Image.asset('assets/viana_banner.png', height: 20, fit: BoxFit.contain),
-                        ),
+new_logo = """                        Image.asset('assets/viana_banner.png', height: 22, fit: BoxFit.contain),
                         const Text(
                           'VianaRemote',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
@@ -88,7 +87,9 @@ new_logo = """                        Container(
 assert old_logo in ttxt, "Missing logo block"
 ttxt = ttxt.replace(old_logo, new_logo, 1)
 
-old_light_tab = """      selectedTextColor: Colors.black,
+old_light_tab = """      selectedTabIconColor: MyTheme.accent,
+      unSelectedTabIconColor: Color.fromARGB(255, 162, 203, 241),
+      selectedTextColor: Colors.black,
       unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
       selectedIconColor: Color.fromARGB(255, 26, 26, 26),
       unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
@@ -96,7 +97,9 @@ old_light_tab = """      selectedTextColor: Colors.black,
       hoverColor: Colors.white54,
       closeHoverColor: Colors.white,
       selectedTabBackgroundColor: Colors.white54);"""
-new_light_tab = """      selectedTextColor: Color(0xFF093D6B),
+new_light_tab = """      selectedTabIconColor: Color(0xFF006BB6),
+      unSelectedTabIconColor: Colors.white,
+      selectedTextColor: Color(0xFF093D6B),
       unSelectedTextColor: Colors.white,
       selectedIconColor: Color(0xFF093D6B),
       unSelectedIconColor: Colors.white,
@@ -107,7 +110,9 @@ new_light_tab = """      selectedTextColor: Color(0xFF093D6B),
 assert old_light_tab in ttxt, "Missing light tab colors"
 ttxt = ttxt.replace(old_light_tab, new_light_tab, 1)
 
-old_dark_tab = """      selectedTextColor: Colors.white,
+old_dark_tab = """      selectedTabIconColor: MyTheme.accent,
+      unSelectedTabIconColor: Color.fromARGB(255, 30, 65, 98),
+      selectedTextColor: Colors.white,
       unSelectedTextColor: Color.fromARGB(255, 192, 192, 192),
       selectedIconColor: Color.fromARGB(255, 192, 192, 192),
       unSelectedIconColor: Color.fromARGB(255, 255, 255, 255),
@@ -115,7 +120,9 @@ old_dark_tab = """      selectedTextColor: Colors.white,
       hoverColor: Colors.black26,
       closeHoverColor: Colors.black,
       selectedTabBackgroundColor: Colors.black26);"""
-new_dark_tab = """      selectedTextColor: Colors.white,
+new_dark_tab = """      selectedTabIconColor: Color(0xFFF7A800),
+      unSelectedTabIconColor: Colors.white70,
+      selectedTextColor: Colors.white,
       unSelectedTextColor: Colors.white70,
       selectedIconColor: Colors.white,
       unSelectedIconColor: Colors.white,
@@ -129,7 +136,7 @@ ttxt = ttxt.replace(old_dark_tab, new_dark_tab, 1)
 with open(tabbar_path, "w", encoding="utf-8") as f:
     f.write(ttxt)
 
-# 4. پچ peer_tab_page.dart (آبی کردن آیکون‌های زیر خط جداکننده تا سفید و محو نشوند)
+# 4. پچ peer_tab_page.dart (رنگ آیکون‌های تب‌های زیر خط)
 peer_tab_path = "flutter/lib/common/widgets/peer_tab_page.dart"
 with open(peer_tab_path, "r", encoding="utf-8") as f:
     ptxt = f.read()
@@ -148,14 +155,22 @@ ptxt = ptxt.replace(old_peer_color, new_peer_color, 1)
 with open(peer_tab_path, "w", encoding="utf-8") as f:
     f.write(ptxt)
 
-# 5. پچ desktop_home_page.dart (سفید کردن لیبل‌های ID و Password در سایدبار آبی تیره)
+# 5. پچ desktop_home_page.dart (حذف لوگوی تکراری + دکمه کپی کنار ID + دکمه پشتیبانی سریع)
 home_path = "flutter/lib/desktop/pages/desktop_home_page.dart"
 with open(home_path, "r", encoding="utf-8") as f:
     htxt = f.read()
 
+# حذف لوگوی تکراری بالای سایدبار
+old_sidebar_logo = """      Align(
+        alignment: Alignment.center,
+        child: loadLogo(),
+      ),"""
+assert old_sidebar_logo in htxt, "Missing sidebar logo"
+htxt = htxt.replace(old_sidebar_logo, "", 1)
+
 old_bg = """        width: isIncomingOnly ? 280.0 : 200.0,
         color: Theme.of(context).colorScheme.background,"""
-new_bg = """        width: isIncomingOnly ? 280.0 : 220.0,
+new_bg = """        width: isIncomingOnly ? 280.0 : 225.0,
         color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF072844) : const Color(0xFF093D6B),"""
 assert old_bg in htxt, "Missing left pane bg"
 htxt = htxt.replace(old_bg, new_bg, 1)
@@ -179,7 +194,15 @@ new_id_label = """                        Text(
 assert old_id_label in htxt, "Missing ID label"
 htxt = htxt.replace(old_id_label, new_id_label, 1)
 
-old_id_tf = """                      child: TextFormField(
+# اضافه کردن دکمه کپی سریع کنار شماره ID
+old_id_tf = """                  Flexible(
+                    child: GestureDetector(
+                      onDoubleTap: () {
+                        Clipboard.setData(
+                            ClipboardData(text: model.serverId.text));
+                        showToast(translate("Copied"));
+                      },
+                      child: TextFormField(
                         controller: model.serverId,
                         readOnly: true,
                         decoration: InputDecoration(
@@ -189,19 +212,51 @@ old_id_tf = """                      child: TextFormField(
                         style: TextStyle(
                           fontSize: 22,
                         ),
-                      )"""
-new_id_tf = """                      child: TextFormField(
-                        controller: model.serverId,
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.only(top: 8, bottom: 8),
+                      ).workaroundFreezeLinuxMint(),
+                    ),
+                  )"""
+
+new_id_tf = """                  Flexible(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onDoubleTap: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: model.serverId.text));
+                              showToast(translate("Copied"));
+                            },
+                            child: TextFormField(
+                              controller: model.serverId,
+                              readOnly: true,
+                              decoration: const InputDecoration(
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                contentPadding: EdgeInsets.only(top: 8, bottom: 8),
+                              ),
+                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFFF7A800)),
+                            ).workaroundFreezeLinuxMint(),
+                          ),
                         ),
-                        style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: Color(0xFFF7A800)),
-                      )"""
+                        Tooltip(
+                          message: translate("Copy"),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () {
+                              Clipboard.setData(ClipboardData(text: model.serverId.text));
+                              showToast(translate("Copied"));
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.all(6.0),
+                              child: Icon(Icons.copy_rounded, size: 18, color: Color(0xFFF7A800)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )"""
 assert old_id_tf in htxt, "Missing ID field"
 htxt = htxt.replace(old_id_tf, new_id_tf, 1)
 
@@ -276,13 +331,49 @@ new_tip = """                    translate("Your Desktop"),
 assert old_tip in htxt, "Missing Your Desktop tip"
 htxt = htxt.replace(old_tip, new_tip, 1)
 
+# اضافه کردن دکمه پشتیبانی سریع و کپی مشخصات سیستم در پایین سایدبار
+old_spacer = "                Expanded(child: Container())"
+new_spacer = """                Expanded(child: Container()),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.white10,
+                        side: const BorderSide(color: Colors.white24),
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      icon: const Icon(Icons.support_agent_rounded, size: 18, color: Color(0xFFF7A800)),
+                      label: const Text("IT Support Info", style: TextStyle(fontSize: 12)),
+                      onPressed: () {
+                        final host = Platform.localHostname;
+                        final user = Platform.environment['USERNAME'] ?? '';
+                        final id = gFFI.serverModel.serverId.text;
+                        final info = "VianaRemote Support | Host: $host | User: $user | ID: $id";
+                        Clipboard.setData(ClipboardData(text: info));
+                        showToast("System info copied for IT Support");
+                      },
+                    ),
+                  ),
+                )"""
+assert old_spacer in htxt, "Missing sidebar spacer"
+htxt = htxt.replace(old_spacer, new_spacer, 1)
+
 with open(home_path, "w", encoding="utf-8") as f:
     f.write(htxt)
 
-# 6. پچ connection_page.dart (چینش تمام‌عرض کادر Enter remote ID و قرار گرفتن دکمه طلایی Connect کنار آن مطابق طرح B)
+# 6. پچ connection_page.dart (چینش تمام‌عرض کادر Enter remote ID + نوار وضعیت سرور متصل)
 conn_path = "flutter/lib/desktop/pages/connection_page.dart"
 with open(conn_path, "r", encoding="utf-8") as f:
     ctxt = f.read()
+
+old_ready = "                  : translate('Ready'),"
+new_ready = "                  : 'Ready  •  Viana Server (remote.vianadigital.com)',"
+assert old_ready in ctxt, "Missing Ready status text"
+ctxt = ctxt.replace(old_ready, new_ready, 1)
 
 old_conn_box = """    var w = Container(
       width: 320 + 20 * 2,
@@ -362,12 +453,40 @@ ctxt = ctxt.replace(old_conn_tail, new_conn_tail, 1)
 with open(conn_path, "w", encoding="utf-8") as f:
     f.write(ctxt)
 
-# 7. حذف متن اضافه بالای سایدبار در common.dart
+# 7. یکدست کردن رنگ کارت‌های کلاینت با تم آبی-طلایی در common.dart
 common_path = "flutter/lib/common.dart"
 with open(common_path, "r", encoding="utf-8") as f:
     cmtxt = f.read()
+
 if "Widget loadPowered(BuildContext context) {" in cmtxt:
     cmtxt = cmtxt.replace("Widget loadPowered(BuildContext context) {", "Widget loadPowered(BuildContext context) {\n  return const SizedBox.shrink();", 1)
+
+old_str2color = """Color str2color(String str, [alpha = 0xFF]) {
+  var hash = 160 << 16 + 114 << 8 + 91;
+  for (var i = 0; i < str.length; i += 1) {
+    hash = str.codeUnitAt(i) + ((hash << 5) - hash);
+  }
+  hash = hash % 16777216;
+  return Color((hash & 0xFF7FFF) | (alpha << 24));
+}"""
+
+new_str2color = """Color str2color(String str, [alpha = 0xFF]) {
+  const palette = [
+    Color(0xFF006BB6),
+    Color(0xFF093D6B),
+    Color(0xFF0A4D7A),
+    Color(0xFF155E95),
+    Color(0xFFD99200),
+  ];
+  var hash = 0;
+  for (var i = 0; i < str.length; i += 1) {
+    hash = str.codeUnitAt(i) + ((hash << 5) - hash);
+  }
+  return palette[hash.abs() % palette.length].withAlpha(alpha);
+}"""
+assert old_str2color in cmtxt, "Missing str2color in common.dart"
+cmtxt = cmtxt.replace(old_str2color, new_str2color, 1)
+
 with open(common_path, "w", encoding="utf-8") as f:
     f.write(cmtxt)
 
@@ -379,4 +498,4 @@ for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt",
         with open(tf, "w", encoding="utf-8") as f:
             f.write(txt)
 
-print("SUCCESS: All VianaRemote patches applied cleanly.")
+print("SUCCESS: All VianaRemote visual and functional upgrades applied.")
