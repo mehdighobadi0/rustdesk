@@ -499,3 +499,175 @@ for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt",
             f.write(txt)
 
 print("SUCCESS: All VianaRemote visual and functional upgrades applied.")
+# ==============================================================================
+# VIANA FINAL ENHANCEMENTS: Live Server Ping Badge & Ticketing Portal Launcher
+# ==============================================================================
+import os
+import re
+
+def _viana_write_file(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(content)
+    print(f"[VIANA-PATCH] Created: {path}")
+
+# 1. ایجاد ویجت ایزوله و سبک پینگ لحظه‌ای سرور (TCP 21116)
+_ping_widget_dart = """import 'dart:async';
+import 'dart:io';
+import 'package:flutter/material.dart';
+
+class VianaServerPingBadge extends StatefulWidget {
+  final String host;
+  final int port;
+
+  const VianaServerPingBadge({
+    Key? key,
+    this.host = 'remote.vianadigital.com',
+    this.port = 21116,
+  }) : super(key: key);
+
+  @override
+  State<VianaServerPingBadge> createState() => _VianaServerPingBadgeState();
+}
+
+class _VianaServerPingBadgeState extends State<VianaServerPingBadge> {
+  int? _pingMs;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _measurePing();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _measurePing());
+  }
+
+  Future<void> _measurePing() async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(
+        widget.host,
+        widget.port,
+        timeout: const Duration(seconds: 3),
+      );
+      stopwatch.stop();
+      socket.destroy();
+      if (mounted) {
+        setState(() {
+          _pingMs = stopwatch.elapsedMilliseconds;
+        });
+      }
+    } catch (_) {
+      stopwatch.stop();
+      if (mounted) {
+        setState(() {
+          _pingMs = null;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Color _getPingColor(int ms) {
+    if (ms < 60) return const Color(0xFF16A34A); // سبز (عالی)
+    if (ms < 150) return const Color(0xFFD97706); // نارنجی (متوسط)
+    return const Color(0xFFDC2626); // قرمز (بالا)
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pingMs == null) {
+      return const SizedBox.shrink();
+    }
+    final color = _getPingColor(_pingMs!);
+    return Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withOpacity(0.4), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.speed_rounded, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            '${_pingMs} ms',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+"""
+
+_viana_write_file("flutter/lib/common/widgets/viana_ping_badge.dart", _ping_widget_dart)
+
+# 2. تزریق ایمن نشانگر پینگ به نوار وضعیت پایین برنامه (status_bar.dart)
+_status_bar_file = "flutter/lib/desktop/widgets/status_bar.dart"
+if os.path.exists(_status_bar_file):
+    with open(_status_bar_file, "r", encoding="utf-8") as f:
+        _sb = f.read()
+
+    if "viana_ping_badge.dart" not in _sb:
+        _sb = "import 'package:flutter_hbb/common/widgets/viana_ping_badge.dart';\n" + _sb
+
+    if "VianaServerPingBadge()" not in _sb:
+        # جستجوی دقیق متن Viana Server در نوار وضعیت و افزودن ویجت پینگ بلافاصله بعد از آن
+        _new_sb, _cnt = re.subn(
+            r"(Text\([^;]*?Viana Server[^;]*?\)\s*,)",
+            r"\1\n          const VianaServerPingBadge(),",
+            _sb,
+            count=1,
+            flags=re.DOTALL
+        )
+        if _cnt > 0:
+            with open(_status_bar_file, "w", encoding="utf-8") as f:
+                f.write(_new_sb)
+            print("[VIANA-PATCH] Ping badge added to status_bar.dart")
+        else:
+            print("[VIANA-WARN] Could not match Viana Server Text widget in status_bar.dart, skipping safely.")
+
+# 3. افزودن باز شدن خودکار پورتال تیکتینگ (https://support.vianadigital.com) هنگام کلیک روی IT Support Info
+for _root, _, _files in os.walk("flutter/lib"):
+    for _fname in _files:
+        if _fname.endswith(".dart"):
+            _fpath = os.path.join(_root, _fname)
+            with open(_fpath, "r", encoding="utf-8") as f:
+                _code = f.read()
+
+            if "IT Support Info" in _code and "support.vianadigital.com" not in _code:
+                if "dart:io" not in _code:
+                    _code = "import 'dart:io';\n" + _code
+
+                # استفاده از .then() بدون نیاز به async تا هیچ خطای سینتکسی رخ ندهد
+                _pattern = r"Clipboard\.setData\(\s*ClipboardData\(\s*text:\s*([^)]+)\)\s*\)\s*;"
+                _replacement = (
+                    r"Clipboard.setData(ClipboardData(text: \1)).then((_) {\n"
+                    r"              try {\n"
+                    r"                if (Platform.isWindows) {\n"
+                    r"                  Process.run('cmd', ['/c', 'start', '', 'https://support.vianadigital.com']);\n"
+                    r"                } else if (Platform.isMacOS) {\n"
+                    r"                  Process.run('open', ['https://support.vianadigital.com']);\n"
+                    r"                } else if (Platform.isLinux) {\n"
+                    r"                  Process.run('xdg-open', ['https://support.vianadigital.com']);\n"
+                    r"                }\n"
+                    r"              } catch (_) {}\n"
+                    r"            });"
+                )
+                _updated_code, _rcnt = re.subn(_pattern, _replacement, _code, count=1)
+                if _rcnt > 0:
+                    with open(_fpath, "w", encoding="utf-8") as f:
+                        f.write(_updated_code)
+                    print(f"[VIANA-PATCH] Ticketing URL launcher injected into: {_fpath}")
