@@ -368,7 +368,6 @@ new_tip = """                    translate("Your Desktop"),
 assert old_tip in htxt, "Missing Your Desktop tip"
 htxt = htxt.replace(old_tip, new_tip, 1)
 
-# تغییر متن دکمه به IT Support
 old_spacer = "                Expanded(child: Container())"
 new_spacer = """                Expanded(child: Container()),
                 Padding(
@@ -502,7 +501,6 @@ with open(common_path, "r", encoding="utf-8") as f:
 if "Widget loadPowered(BuildContext context) {" in cmtxt:
     cmtxt = cmtxt.replace("Widget loadPowered(BuildContext context) {", "Widget loadPowered(BuildContext context) {\n  return const SizedBox.shrink();", 1)
 
-# جایگزینی رنگ‌های اصلی در common.dart برای Light و Dark Mode
 cmtxt = re.sub(r'Color\(0xFF024D94\)', 'Color(0xFF0078D4)', cmtxt, flags=re.IGNORECASE)
 cmtxt = re.sub(r'Color\(0xFF2C8CFF\)', 'Color(0xFF0078D4)', cmtxt, flags=re.IGNORECASE)
 cmtxt = re.sub(r'Color\(0xFF006BB6\)', 'Color(0xFF0078D4)', cmtxt, flags=re.IGNORECASE)
@@ -536,7 +534,7 @@ with open(common_path, "w", encoding="utf-8") as f:
     f.write(cmtxt)
 
 # ==============================================================================
-# 8. تغییر نام برنامه به VianaDesk در تمام فایل‌ها + اصلاح صفحه About
+# 8. تغییر نام برنامه به VianaDesk و اصلاح ایمن صفحه About (بدون شکستن سینتکس Dart)
 # ==============================================================================
 for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt", "flutter/lib/main.dart"]:
     if os.path.exists(tf):
@@ -548,29 +546,26 @@ for tf in ["flutter/windows/runner/Runner.rc", "flutter/windows/CMakeLists.txt",
         with open(tf, "w", encoding="utf-8") as f:
             f.write(txt)
 
-# اصلاح صفحه About: حذف Privacy Statement، تغییر لینک Website و تغییر Copyright
-for _root, _, _files in os.walk("flutter/lib"):
-    for _fname in _files:
-        if _fname.endswith(".dart"):
-            _fpath = os.path.join(_root, _fname)
-            with open(_fpath, "r", encoding="utf-8") as f:
-                _code = f.read()
-            _orig = _code
+setting_page = "flutter/lib/desktop/pages/desktop_setting_page.dart"
+if os.path.exists(setting_page):
+    with open(setting_page, "r", encoding="utf-8") as f:
+        sp = f.read()
 
-            # تغییر نام و کپی‌رایت
-            _code = _code.replace("About RustDesk", "About VianaDesk").replace("About VianaRemote", "About VianaDesk")
-            _code = _code.replace("Purslane Tech Pte. Ltd.", "Viana Digital")
-            # تغییر لینک Website به https://vianadigital.com
-            _code = _code.replace("https://rustdesk.com", "https://vianadigital.com")
-            _code = _code.replace("http://rustdesk.com", "https://vianadigital.com")
-            # حذف Privacy Statement
-            _code = re.sub(r".*Privacy Statement.*\n?", "", _code)
-            _code = re.sub(r".*privacy.*\n?", lambda m: "" if ("launchUrl" in m.group(0) or "Text(" in m.group(0) or "privacy" in m.group(0).lower() and "url" in m.group(0).lower()) else m.group(0), _code, flags=re.IGNORECASE)
+    sp = sp.replace("About RustDesk", "About VianaDesk").replace("About VianaRemote", "About VianaDesk")
+    sp = sp.replace("Purslane Tech Pte. Ltd.", "Viana Digital")
+    sp = sp.replace("https://rustdesk.com", "https://vianadigital.com")
+    sp = sp.replace("http://rustdesk.com", "https://vianadigital.com")
+    # تغییر رنگ کادر پایین صفحه About به آبی سازمانی Viana Blue
+    sp = sp.replace("Color(0xFF2C8CFF)", "Color(0xFF0078D4)")
+    # غیرفعال کردن ایمن دکمه Privacy Statement بدون حذف کردن کاماها یا پرانتزهای Dart
+    sp = sp.replace('translate("Privacy Statement")', '""')
+    sp = sp.replace("translate('Privacy Statement')", "''")
+    sp = sp.replace('"https://rustdesk.com/privacy.html"', '"https://vianadigital.com"')
+    sp = sp.replace("'https://rustdesk.com/privacy.html'", "'https://vianadigital.com'")
 
-            if _code != _orig:
-                with open(_fpath, "w", encoding="utf-8") as f:
-                    f.write(_code)
-                print(f"[VIANA-PATCH] Updated About/Branding in: {_fpath}")
+    with open(setting_page, "w", encoding="utf-8") as f:
+        f.write(sp)
+    print("[VIANA-PATCH] Safely updated About page in desktop_setting_page.dart")
 
 # ==============================================================================
 # 9. ویجت پینگ لحظه‌ای سرور (TCP 21116) و باز شدن پورتال پشتیبانی (support.vianadigital.com)
@@ -704,36 +699,32 @@ if os.path.exists(_status_bar_file):
                 f.write(_new_sb)
             print("[VIANA-PATCH] Ping badge added to status_bar.dart")
 
-# باز شدن خودکار پورتال تیکتینگ هنگام کلیک روی IT Support
-for _root, _, _files in os.walk("flutter/lib"):
-    for _fname in _files:
-        if _fname.endswith(".dart"):
-            _fpath = os.path.join(_root, _fname)
-            with open(_fpath, "r", encoding="utf-8") as f:
-                _code = f.read()
+if os.path.exists(home_path):
+    with open(home_path, "r", encoding="utf-8") as f:
+        _code = f.read()
 
-            if '"IT Support"' in _code and "support.vianadigital.com" not in _code:
-                if "dart:io" not in _code:
-                    _code = "import 'dart:io';\n" + _code
+    if '"IT Support"' in _code and "support.vianadigital.com" not in _code:
+        if "dart:io" not in _code:
+            _code = "import 'dart:io';\n" + _code
 
-                _pattern = r"Clipboard\.setData\(\s*ClipboardData\(\s*text:\s*([^)]+)\)\s*\)\s*;"
-                _replacement = (
-                    r"Clipboard.setData(ClipboardData(text: \1)).then((_) {\n"
-                    r"              try {\n"
-                    r"                if (Platform.isWindows) {\n"
-                    r"                  Process.run('cmd', ['/c', 'start', '', 'https://support.vianadigital.com']);\n"
-                    r"                } else if (Platform.isMacOS) {\n"
-                    r"                  Process.run('open', ['https://support.vianadigital.com']);\n"
-                    r"                } else if (Platform.isLinux) {\n"
-                    r"                  Process.run('xdg-open', ['https://support.vianadigital.com']);\n"
-                    r"                }\n"
-                    r"              } catch (_) {}\n"
-                    r"            });"
-                )
-                _updated_code, _rcnt = re.subn(_pattern, _replacement, _code, count=1)
-                if _rcnt > 0:
-                    with open(_fpath, "w", encoding="utf-8") as f:
-                        f.write(_updated_code)
-                    print(f"[VIANA-PATCH] Ticketing URL launcher injected into: {_fpath}")
+        _pattern = r"Clipboard\.setData\(\s*ClipboardData\(\s*text:\s*([^)]+)\)\s*\)\s*;"
+        _replacement = (
+            r"Clipboard.setData(ClipboardData(text: \1)).then((_) {\n"
+            r"              try {\n"
+            r"                if (Platform.isWindows) {\n"
+            r"                  Process.run('cmd', ['/c', 'start', '', 'https://support.vianadigital.com']);\n"
+            r"                } else if (Platform.isMacOS) {\n"
+            r"                  Process.run('open', ['https://support.vianadigital.com']);\n"
+            r"                } else if (Platform.isLinux) {\n"
+            r"                  Process.run('xdg-open', ['https://support.vianadigital.com']);\n"
+            r"                }\n"
+            r"              } catch (_) {}\n"
+            r"            });"
+        )
+        _updated_code, _rcnt = re.subn(_pattern, _replacement, _code, count=1)
+        if _rcnt > 0:
+            with open(home_path, "w", encoding="utf-8") as f:
+                f.write(_updated_code)
+            print("[VIANA-PATCH] Ticketing URL launcher injected into desktop_home_page.dart")
 
 print("SUCCESS: All VianaDesk server configs & branding upgrades applied!")
