@@ -39,7 +39,6 @@ jobs:
       matrix:
         job:
           - { target: windows-2022, platform: x64 }
-          - { target: windows-2022, platform: x86 }
     with:
       upload-artifact: true
       target: ${{ matrix.job.target }}
@@ -60,12 +59,6 @@ jobs:
             arch: x86_64
             flutter-arch: x64
             vcpkg-triplet: x64-windows-static
-            build-args: "--vram"
-          - target: i686-pc-windows-msvc
-            os: windows-2022
-            arch: x86
-            flutter-arch: x86
-            vcpkg-triplet: x86-windows-static
             build-args: "--vram"
     steps:
       - name: Checkout source code
@@ -101,15 +94,10 @@ jobs:
         run: |
           flutter doctor -v
           flutter precache --windows
-          if ("${{ matrix.job.flutter-arch }}" -eq "x64") {
-            Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-release.zip
-            Expand-Archive -Path windows-release.zip -DestinationPath windows-release
-            mv -Force windows-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
-          } else {
-            Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x86-release.zip -OutFile windows-release.zip
-            Expand-Archive -Path windows-release.zip -DestinationPath windows-release
-            mv -Force windows-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x86-release/
-          }
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
 
       - name: Patch flutter
         shell: bash
@@ -159,12 +147,9 @@ jobs:
           }
 
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
+          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
           Expand-Archive usbmmidd_v2.zip -DestinationPath .
-          if ("${{ matrix.job.flutter-arch }}" -eq "x64") {
-            Remove-Item -Path usbmmidd_v2\Win32 -Recurse
-          } else {
-            Remove-Item -Path usbmmidd_v2\x64 -Recurse
-          }
+          Remove-Item -Path usbmmidd_v2\Win32 -Recurse
           Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
           mv -Force .\usbmmidd_v2 ./rustdesk
 
@@ -192,7 +177,7 @@ jobs:
       - name: Download RustDeskTempTopMostWindow artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: topmostwindow-artifacts-${{ matrix.job.flutter-arch }}
+          name: topmostwindow-artifacts-x64
           path: "./rustdesk"
 
       - name: Build self-extracted executable
@@ -209,6 +194,6 @@ jobs:
       - name: Upload Windows Flutter EXE
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: VianaDesk-windows-${{ matrix.job.flutter-arch }}
+          name: VianaDesk-windows-x64
           path: ./SignOutput/*.exe
           if-no-files-found: error
