@@ -1,0 +1,88 @@
+name: Build VianaDesk for macOS
+
+on:
+  workflow_dispatch:
+
+env:
+  RUST_VERSION: "1.75"
+  FLUTTER_VERSION: "3.24.5"
+  VERSION: "1.5.3"
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    needs: [generate-bridge]
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            target: aarch64-apple-darwin
+            flutter-arch: arm64
+          - arch: x86_64
+            target: x86_64-apple-darwin
+            flutter-arch: x64
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+
+      - name: Inject VianaDesk Configs & Branding
+        run: |
+          pip3 install Pillow
+          python3 patch_viana.py
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ matrix.target }}
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: arm64
+
+      - name: Install macOS dependencies
+        run: |
+          brew install create-dmg nasm ninja cmake pkg-config
+          flutter precache --macos
+
+      - name: Get Flutter packages
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build VianaDesk macOS
+        run: |
+          python3 ./build.py --flutter --hwcodec
+          mkdir -p ./SignOutput
+          if [ -f "./VianaDesk.dmg" ]; then
+            mv ./VianaDesk.dmg ./SignOutput/VianaDesk-${{ env.VERSION }}-${{ matrix.arch }}.dmg
+          elif [ -f "./rustdesk.dmg" ]; then
+            mv ./rustdesk.dmg ./SignOutput/VianaDesk-${{ env.VERSION }}-${{ matrix.arch }}.dmg
+          else
+            find . -name "*.dmg" -exec mv {} ./SignOutput/VianaDesk-${{ env.VERSION }}-${{ matrix.arch }}.dmg \;
+          fi
+
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: VianaDesk-macos-${{ matrix.arch }}
+          path: ./SignOutput/*.dmg
+          if-no-files-found: error
