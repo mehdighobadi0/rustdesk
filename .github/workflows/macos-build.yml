@@ -37,7 +37,7 @@ jobs:
 
       - name: Inject VianaDesk Configs & Branding
         run: |
-          pip3 install Pillow
+          pip3 install --break-system-packages Pillow
           python3 patch_viana.py
 
       - name: Restore bridge files
